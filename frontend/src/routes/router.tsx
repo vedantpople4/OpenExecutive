@@ -2,6 +2,7 @@ import { Suspense, type ReactNode } from 'react'
 import { createBrowserRouter } from 'react-router-dom'
 import { AppShell } from './AppShell'
 import { NotFoundPage } from './NotFoundPage'
+import { RequireSignedOut } from './authGates'
 import { ChatPage } from '../features/chat/ChatPage'
 import { ComparePage, LoginPage, RegisterDashboardPage } from './lazyRoutes'
 
@@ -14,7 +15,10 @@ function lazyRoute(element: ReactNode) {
 export const router = createBrowserRouter([
   // Outside AppShell: a signed-out visitor gets a bare page, no sidebar chrome that would
   // try to fetch a decision history it isn't authenticated to see.
-  { path: '/login', element: lazyRoute(<LoginPage />) },
+  {
+    element: <RequireSignedOut />,
+    children: [{ path: '/login', element: lazyRoute(<LoginPage />) }],
+  },
   {
     element: <AppShell />,
     children: [

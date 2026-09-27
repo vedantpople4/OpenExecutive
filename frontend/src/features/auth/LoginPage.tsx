@@ -1,14 +1,40 @@
-import { useState, type FormEvent } from 'react'
-import { useAuth } from './useAuth'
+import { useEffect, useState, type FormEvent } from 'react'
+import { useLocation, useNavigate } from 'react-router-dom'
+import { authSession, useAuthSession, type AuthSession } from './authSession'
 import './LoginPage.css'
 
+interface FromLocationState {
+  readonly from?: { readonly pathname?: string }
+}
+
+function blockedMessage(session: AuthSession): string | null {
+  if (session.kind === 'disabled') {
+    return 'Sign-in is disabled while the app is running on mock data.'
+  }
+  if (session.kind === 'signedOut' && session.reason.code === 'notConfigured') {
+    return session.reason.message
+  }
+  return null
+}
+
 export function LoginPage() {
-  const { signIn, signUp, error: authError } = useAuth()
+  const session = useAuthSession()
+  const navigate = useNavigate()
+  const location = useLocation()
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+
+  // signIn() resolving is Supabase accepting credentials, not the backend cookie existing yet;
+  // that exchange is a separate async hop the store reports through `session.kind`, so this
+  // effect -- not the submit handler -- is what may navigate.
+  useEffect(() => {
+    if (session.kind !== 'signedIn') return
+    const state = location.state as FromLocationState | null
+    navigate(state?.from?.pathname ?? '/', { replace: true })
+  }, [session.kind, location.state, navigate])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -16,9 +42,9 @@ export function LoginPage() {
     setFormError(null)
     try {
       if (mode === 'signIn') {
-        await signIn(email, password)
+        await authSession.signIn(email, password)
       } else {
-        await signUp(email, password)
+        await authSession.signUp(email, password)
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -27,7 +53,7 @@ export function LoginPage() {
     }
   }
 
-  const error = formError ?? authError
+  const notice = blockedMessage(session)
 
   return (
     <div className="login-page">
@@ -54,12 +80,13 @@ export function LoginPage() {
             onChange={(e) => setPassword(e.target.value)}
           />
         </label>
-        {error && (
+        {notice && <p className="login-form__notice">{notice}</p>}
+        {formError && (
           <p className="login-form__error" role="alert">
-            {error}
+            {formError}
           </p>
         )}
-        <button type="submit" disabled={submitting}>
+        <button type="submit" disabled={submitting || notice !== null}>
           {submitting ? 'Please wait…' : mode === 'signIn' ? 'Sign in' : 'Create account'}
         </button>
         <button
