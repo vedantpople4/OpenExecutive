@@ -1,11 +1,6 @@
-import { useEffect, useState, type FormEvent } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useState, type FormEvent } from 'react'
 import { authSession, useAuthSession, type AuthSession } from './authSession'
 import './LoginPage.css'
-
-interface FromLocationState {
-  readonly from?: { readonly pathname?: string }
-}
 
 function blockedMessage(session: AuthSession): string | null {
   if (session.kind === 'disabled') {
@@ -19,22 +14,12 @@ function blockedMessage(session: AuthSession): string | null {
 
 export function LoginPage() {
   const session = useAuthSession()
-  const navigate = useNavigate()
-  const location = useLocation()
   const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-  // signIn() resolving is Supabase accepting credentials, not the backend cookie existing yet;
-  // that exchange is a separate async hop the store reports through `session.kind`, so this
-  // effect -- not the submit handler -- is what may navigate.
-  useEffect(() => {
-    if (session.kind !== 'signedIn') return
-    const state = location.state as FromLocationState | null
-    navigate(state?.from?.pathname ?? '/', { replace: true })
-  }, [session.kind, location.state, navigate])
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()

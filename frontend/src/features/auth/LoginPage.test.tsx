@@ -5,12 +5,18 @@ import { screen, fireEvent, waitFor } from '@testing-library/react'
 import { Route, Routes, type InitialEntry } from 'react-router-dom'
 import { renderWithProviders } from '../../test/renderWithProviders'
 import { LoginPage } from './LoginPage'
+import { RequireSignedOut } from '../../routes/authGates'
 import { authSession } from './authSession'
 
+/** RequireSignedOut wraps /login in router.tsx, and it is the gate, not LoginPage, that
+ * navigates a signed-in visitor away. Mounting the page without it would leave these tests
+ * green even if the gate stopped working. */
 function renderLoginRoute(entry: InitialEntry = '/login') {
   return renderWithProviders(
     <Routes>
-      <Route path="/login" element={<LoginPage />} />
+      <Route element={<RequireSignedOut />}>
+        <Route path="/login" element={<LoginPage />} />
+      </Route>
       <Route path="/" element={<p>chat page</p>} />
       <Route path="/dashboard" element={<p>dashboard page</p>} />
     </Routes>,
