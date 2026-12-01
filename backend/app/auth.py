@@ -70,16 +70,22 @@ def verify_supabase_jwt(token: str) -> dict:
     )
 
 
+# Shared by set and clear so the two cannot drift. Starlette's delete_cookie
+# defaults differ from these (secure=False, samesite="lax").
+_COOKIE_POLICY = {"httponly": True, "secure": True, "samesite": "strict", "path": "/"}
+
+
 def set_session_cookie(response: Response, user_id: str) -> None:
     response.set_cookie(
         key=get_settings().session_cookie_name,
         value=_serializer.dumps(user_id),
         max_age=SESSION_TTL_SECONDS,
-        httponly=True,
-        secure=True,
-        samesite="strict",
-        path="/",
+        **_COOKIE_POLICY,
     )
+
+
+def clear_session_cookie(response: Response) -> None:
+    response.delete_cookie(key=get_settings().session_cookie_name, **_COOKIE_POLICY)
 
 
 def get_current_user(request: Request) -> str:
