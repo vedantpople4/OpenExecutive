@@ -1,0 +1,197 @@
+# OpenExec Frontend — Handoff
+
+**Scope:** the actual product UI (`frontend/`) — the React app a user runs a
+deliberation in. Not the CLI (`openexec/`, see root `HANDOFF.md`) and not the
+marketing site (`landing/`, a separate static Vercel deploy, see
+`landing/README.md`). This is the "main portal."
+
+**Last verified:** 2026-11-30 on branch `auth-completion`. `tsc -b --noEmit`,
+`oxlint` and `vite build` clean, `vitest run` 128/128 across 20 files, backend
+`pytest` 93/93. Sign-in, the route guard, session expiry and sign-out were
+also driven in a real browser against a real backend (see "Auth" below).
+
+---
+
+## Stack
+
+React 19 + TypeScript, Vite 8, React Router 7 (data router, lazy-loaded
+routes), TanStack Query 5 (server state/caching), Zustand 5 (two small client
+stores, `useRunStore` and the auth session in `features/auth/authSession.ts`), `motion` (Motion One's React bindings) for animation,
+`react-markdown` for report bodies, Vitest + Testing Library for tests,
+oxlint for linting. No CSS framework — hand-written CSS per component,
+colocated (`Foo.tsx` + `Foo.css`).
+
+## Architecture
+
+**Routes** (`src/routes/router.tsx`): `/` and `/chat/:runId` → `ChatPage`
+(eager). `/compare` and `/compare/:oldId/:newId` → `ComparePage`, `/dashboard`
+→ `RegisterDashboardPage` — both lazy-loaded (`lazyRoutes.tsx`) since they're
+off the critical path. Every app route renders inside `AppShell` (sidebar +
+titlebar + outlet), which persists sidebar-collapsed state to
+`localStorage`, and `AppShell` itself sits inside the `RequireSignedIn`
+gate. `/login` sits outside the shell inside `RequireSignedOut`. A route
+`errorElement` (`RouteError`) replaces a page that throws while keeping the
+sidebar.
+
+**Auth** (`src/features/auth/`, `src/routes/authGates.tsx`). Supabase does
+email and password sign-in; the frontend never uses Supabase's data client.
+- `authSession.ts` is the one auth store, a module singleton started from
+  `main.tsx` before React mounts. That is what keeps it to one
+  `onAuthStateChange` subscription and one `POST /auth/session` per token,
+  even under StrictMode. State is a union: `restoring`, `signedIn{email}`,
+  `signedOut{reason}`, `disabled`. `disabled` means mock mode and is the
+  only place mock mode is decided.
+- The token is exchanged once for the backend's HttpOnly cookie, and again
+  on every `TOKEN_REFRESHED`, which keeps the 8 hour cookie fresh while a
+  tab is open.
+- The two gates own every auth redirect. `RequireSignedIn` sends a
+  signed-out visitor to `/login` with the full original location in router
+  state, and `RequireSignedOut` sends them back after sign-in, query string
+  included. Neither redirects while `restoring`, so a reload never flashes
+  the login form.
+- A 401 from any query or mutation calls `authSession.expire()` and never
+  navigates. Navigating while the store still says `signedIn` makes the two
+  gates bounce the visitor back and forth forever. A 403 does not expire the
+  session: the backend's only 403 is the Origin check.
+- Sign-out (`SignOutButton` in the sidebar, both widths) calls `revoke()`:
+  `DELETE /auth/session` first, staying signed in with a visible error if
+  that fails, then Supabase sign-out with a local fallback. It waits for any
+  in-flight token exchange and ignores auth events while it runs, so a
+  racing refresh cannot mint a new cookie.
+
+**Feature folders** (`src/features/`): `chat` (the deliberation view —
+transcript cards, prompt input, tabs), `sidebar` (agent/team picker, decision
+history with search + pagination), `compare` (diff two decisions), `dashboard`
+(register-wide stats and charts). Each owns its components, hooks, and tests;
+nothing reaches across feature folders except through `src/api` and
+`src/stores`.
+
+**API layer** (`src/api/`) — the one thing worth understanding before
+touching anything else:
+- `endpoints.ts` is the only import point for every feature hook. It
+  dispatches to `endpoints.mock.ts` or `endpoints.real.ts` based on
+  `USE_MOCK_API` (`client.ts`), and both implementations export identical
+  signatures — nothing upstream knows or cares which one is live.
+- `USE_MOCK_API` is true when `VITE_API_BASE_URL` is unset, **or** when
+  `MODE === 'test'` (forces mocks in Vitest even if a `.env.local` sets the
+  var — jsdom has no real `fetch`/`EventSource`).
+- Local dev currently has `frontend/.env.local` → `VITE_API_BASE_URL=http://localhost:8000`,
+  i.e. **pointed at a real backend by default**, not mocks. Delete/comment
+  that line to fall back to the in-memory mock layer (`src/api/mock/*`),
+  which is realistic enough to develop the entire UI offline (see
+  `mock/runsRegistry.ts`, `mock/mockEventSource.ts` for a fake SSE stream).
+- `types.ts` mirrors the Python domain model 1:1 (`AgentReport` fields trace
+  to `openexec/agents/interface.py`, event shapes to `openexec/events.py`) —
+  if the backend's JSON shape changes, this is where it breaks first.
+- Backend route coverage is complete: all 12 FastAPI routes
+  (`backend/app/routers/*`) have a corresponding frontend call —
+  agents/teams/prompts, decision CRUD + stop, the SSE event stream, compare,
+  and the dashboard summary. `/health` is the only route with no frontend
+  caller (infra-only, used by the Docker healthcheck).
+
+**State:** `useRunStore` (Zustand) holds the one piece of state multiple
+features need to agree on (a streaming SSE handle and the active run's live
+event list) — see `useDeliberationStream.ts`. Everything else is React Query
+(server data) or local component state. No global app-wide store beyond that.
+
+## What's built
+
+Reconstructed from `git log -- frontend/` (39 frontend-scoped commits since
+the template was scaffolded):
+
+- **Core deliberation flow**: submit a prompt, stream the board's rounds live
+  over SSE, stop a running deliberation, retry one that failed, replay a
+  finished/stopped/failed decision from history — all rendered as distinct
+  card types (`AgentSpeakingIndicator`, `RoundCard`, `AgentReportCard`,
+  `BoardDecisionCard`, `ErrorCard`, `EmptyStateMessage`) keyed by agent name
+  so a stream reconnect can't duplicate or misplace a card.
+- **History sidebar**: server-side paginated + searched decision list, badges
+  for failed/stopped runs, delete, branch indicator for continued decisions.
+- **Compare**: pick two decisions, see consensus/dissent diffs, per-agent
+  score deltas, action-item and risk diffs.
+- **Dashboard**: register-wide stat tiles, an activity-by-month chart, an
+  agent-alignment chart, top risks.
+- **Team/agent picker**: toggle specialist "team mode" per CXO, preview an
+  agent's system prompt before running.
+- **Accessibility**: a running deliberation is narrated to screen readers
+  (`af5ee76`), collapsible sections point their toggle at the panel they
+  control (`0dd3d62`), `MotionConfig reducedMotion="user"` respects OS
+  preference globally (one provider, not a per-component check).
+- **Motion pass** (Aug 2026, same session as the app's beam-border technique
+  the landing page later reused): transcript entrance, crossfaded speaking
+  indicators, staggered report reveals, animated meter/chart fills,
+  animated collapsible expand/collapse.
+- **Deployment artifacts** (`293aa04`): Dockerfile, nginx config, an Oracle
+  Cloud ARM runbook (`deploy/README.md`) — nginx serves the built SPA and
+  proxies `/api` to FastAPI, Cloudflare does DNS/TLS, Supabase is Postgres.
+  This is the actual prod deploy target for this app — separate from the
+  landing page's Vercel deploy.
+
+## Design system
+
+Dark-only, same identity as the landing page (both trace to the same
+Claude-adjacent palette): `--bg-color:#1f1e1d`, `--panel-color:#262624`,
+`--border-color:#3a3937`, `--accent-color:#5a93d4`. One real drift worth
+knowing about: the app's foreground token is `--fg-color:#faf9f5` where the
+landing page uses `--text:#efece6` — close enough to not be visually jarring
+side by side, but not the same value. Worth reconciling if the two ever share
+a component. Geist / Geist Mono, self-hosted via `@fontsource-variable`
+rather than a Google Fonts CDN link — deliberate, so the app doesn't depend
+on outbound network from inside the nginx container.
+
+## Test & quality state
+
+```
+tsc -b --noEmit        # clean
+vitest run              # 128 passed, 20 test files
+oxlint                  # clean
+```
+
+Auth tests mount the same route shape `router.tsx` uses, with the gates
+included. An earlier version mounted `LoginPage` without its gate and would
+have stayed green with the gate broken. `src/App.test.tsx` renders the real
+`<App/>` and guards the 401 loop.
+
+No `TODO`/`FIXME`/`XXX` markers anywhere in `frontend/src`.
+
+## Known gaps — candidates for the next round of frontend work
+
+Flagging what I found missing while reading the code, not prioritizing it —
+that's your call:
+
+- **Session expiry during a live stream is not detected.** An `EventSource`
+  error has no HTTP status, so a cookie that dies mid-deliberation shows as
+  a stream error rather than a sign-in prompt. Re-exchanging on every token
+  refresh makes this rare. The fix is an in-band `auth_expired` SSE event,
+  which needs backend changes.
+- **Pre-auth decisions are invisible.** Rows created before auth carry
+  `user_id = '__unmigrated__'` and belong to no account until they are
+  backfilled to a real user.
+- **Sign-out can't revoke a stolen cookie.** It clears the cookie in the
+  browser, but the backend cookie is a signed value with no server-side
+  record, so a copy taken earlier stays valid until its 8 hour expiry.
+  Server-side session rows would fix this.
+- **Minimal mobile/responsive coverage.** Only 2 of the app's CSS files
+    use `@media` at all (`AgentSpeakingIndicator.css`, `AppShell.css`) — the
+    three-pane sidebar+chat+panel layout hasn't had a responsive pass. The
+    landing page (fully responsive down to 375px) sets a real bar this app
+    hasn't matched yet.
+- **`render`/CLI-only features have no UI equivalent** — e.g. the CLI's
+  `demo` step-by-step narration mode. Not necessarily needed in the app, but
+  worth a conscious call rather than an oversight.
+
+## How to run
+
+```bash
+cd frontend
+npm install
+npm run dev          # http://localhost:5173, mocks unless .env.local points at a real backend
+npm run typecheck
+npm test
+npm run lint
+npm run build         # tsc -b && vite build -> dist/
+```
+
+To develop against the real backend: `cd .. && docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build`
+(needs `DATABASE_URL` set — see root `.env.example`), then leave
+`frontend/.env.local` as-is (`VITE_API_BASE_URL=http://localhost:8000`).
