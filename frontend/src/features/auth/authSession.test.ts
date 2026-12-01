@@ -347,5 +347,44 @@ describe('authSession', () => {
       await vi.waitFor(() => expect(h.auth.store.getState().kind).toBe('signedIn'))
       expect(h.createBackendSession).toHaveBeenCalledTimes(2)
     })
+
+    it('lets a token exchange already in flight finish before the DELETE, so no cookie outlives sign-out', async () => {
+      const h = await signedInHarness()
+      const order: string[] = []
+      const refresh = deferred()
+      h.createBackendSession.mockImplementation(async () => {
+        await refresh.promise
+        order.push('POST')
+      })
+      h.destroyBackendSession.mockImplementation(async () => {
+        order.push('DELETE')
+      })
+
+      h.emit('TOKEN_REFRESHED', sessionWith('jwt-two'))
+      const signingOut = h.auth.revoke()
+      await Promise.resolve()
+      expect(h.destroyBackendSession).not.toHaveBeenCalled()
+
+      refresh.resolve()
+      await signingOut
+
+      expect(order).toEqual(['POST', 'DELETE'])
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'noSession' } })
+    })
+
+    it('ignores auth events that arrive while sign-out is underway', async () => {
+      const h = await signedInHarness()
+      const deletion = deferred()
+      h.destroyBackendSession.mockImplementation(() => deletion.promise)
+      h.createBackendSession.mockClear()
+
+      const signingOut = h.auth.revoke()
+      h.emit('TOKEN_REFRESHED', sessionWith('jwt-late'))
+      deletion.resolve()
+      await signingOut
+
+      expect(h.createBackendSession).not.toHaveBeenCalled()
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'noSession' } })
+    })
   })
 })

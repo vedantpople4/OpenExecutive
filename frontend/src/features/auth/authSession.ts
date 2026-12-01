@@ -80,6 +80,8 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
   /** The token whose POST is in flight, so two events carrying one token share one request. */
   let inFlightToken: string | null = null
   let started = false
+  let exchange: Promise<void> = Promise.resolve()
+  let revoking = false
 
   // The second argument to setState is zustand's `replace`: this state is a discriminated
   // union, and a merge would leave the previous variant's fields behind on the next one.
@@ -117,6 +119,24 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     }
   }
 
+  // A refresh token left in local storage would sign the visitor straight back in on the next
+  // load, so a failed global sign-out still drops it locally. Neither failure undoes the sign-out
+  // the backend already performed.
+  async function dropSupabaseSession(): Promise<void> {
+    const auth = deps.getSupabaseClient().auth
+    try {
+      const { error } = await auth.signOut()
+      if (!error) return
+    } catch {
+      // fall through to the local sign-out
+    }
+    try {
+      await auth.signOut({ scope: 'local' })
+    } catch {
+      // nothing further can be cleared from here
+    }
+  }
+
   return {
     store,
 
@@ -132,12 +152,13 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       // its own with no polling and no timeout. The subscription handle is dropped on purpose:
       // its lifetime is the document's.
       deps.getSupabaseClient().auth.onAuthStateChange((_event, session) => {
+        if (revoking) return
         if (!session) {
           lastExchangedToken = null
           transition({ kind: 'signedOut', reason: { code: 'noSession' } })
           return
         }
-        void adoptSession(session)
+        exchange = adoptSession(session)
       })
     },
 
@@ -163,37 +184,30 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
 
     // The backend cookie goes first: if that DELETE fails the cookie is still live, and painting
     // signed-out over it would show a login form to a visitor whose requests still authenticate.
+    // An exchange already in flight is awaited first and new auth events are ignored until the
+    // end, because a POST /auth/session that landed after the DELETE would mint a fresh cookie.
     async revoke() {
-      if (store.getState().kind !== 'signedIn') return { ok: true }
+      if (store.getState().kind !== 'signedIn' || revoking) return { ok: true }
+      revoking = true
       try {
-        await deps.destroyBackendSession()
-      } catch (err) {
-        return {
-          ok: false,
-          message: err instanceof Error ? err.message : 'Could not sign out.',
+        await exchange
+        try {
+          await deps.destroyBackendSession()
+        } catch (err) {
+          return {
+            ok: false,
+            message: err instanceof Error ? err.message : 'Could not sign out.',
+          }
         }
+        // Without this reset, supabase re-emitting the same token would hit adoptSession's
+        // dedupe and report signedIn with no cookie behind it.
+        lastExchangedToken = null
+        transition({ kind: 'signedOut', reason: { code: 'noSession' } })
+        await dropSupabaseSession()
+        return { ok: true }
+      } finally {
+        revoking = false
       }
-      // Without this reset, supabase re-emitting the same token would hit adoptSession's dedupe
-      // and report signedIn with no cookie behind it.
-      lastExchangedToken = null
-      transition({ kind: 'signedOut', reason: { code: 'noSession' } })
-
-      // A refresh token left in local storage would sign the visitor straight back in on the
-      // next load, so a failed global sign-out still drops it locally. Neither failure undoes
-      // the sign-out the backend already performed.
-      const auth = deps.getSupabaseClient().auth
-      try {
-        const { error } = await auth.signOut()
-        if (!error) return { ok: true }
-      } catch {
-        // fall through to the local sign-out
-      }
-      try {
-        await auth.signOut({ scope: 'local' })
-      } catch {
-        // nothing further can be cleared from here
-      }
-      return { ok: true }
     },
   }
 }
