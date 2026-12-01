@@ -117,6 +117,15 @@ describe('LoginPage', () => {
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
   })
 
+  it('says the session expired and still lets the visitor sign in again', () => {
+    authSession.store.setState({ kind: 'signedOut', reason: { code: 'expired' } }, true)
+
+    renderLoginRoute()
+
+    expect(screen.getByText('Your session expired. Sign in again.')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Sign in' })).toBeEnabled()
+  })
+
   it('shows why sign-in is impossible when Supabase is not configured', () => {
     authSession.store.setState(
       {

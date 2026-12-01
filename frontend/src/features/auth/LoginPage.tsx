@@ -20,7 +20,6 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSubmitting(true)
@@ -39,6 +38,7 @@ export function LoginPage() {
   }
 
   const notice = blockedMessage(session)
+  const expired = session.kind === 'signedOut' && session.reason.code === 'expired'
 
   return (
     <div className="login-page">
@@ -66,6 +66,7 @@ export function LoginPage() {
           />
         </label>
         {notice && <p className="login-form__notice">{notice}</p>}
+        {expired && <p className="login-form__notice">Your session expired. Sign in again.</p>}
         {formError && (
           <p className="login-form__error" role="alert">
             {formError}
