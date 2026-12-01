@@ -158,6 +158,10 @@ jobs:
           JSON
 
           export OPENEXEC_SETTINGS_FILE=/tmp/openexec/settings.json
+          # docker-compose.yml requires DATABASE_URL, and compose checks that
+          # before docker-compose.local.yml's own value replaces it. Unset,
+          # this step stopped there and checked nothing (red since Sep 4).
+          export DATABASE_URL=postgresql://postgres:postgres@postgres:5432/openexec
           export OPENEXEC_CORS_ORIGINS=http://localhost
           export OPENEXEC_SESSION_SECRET=ci-session-secret
           export VITE_SUPABASE_URL=https://ci.supabase.invalid
