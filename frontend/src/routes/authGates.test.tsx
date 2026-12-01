@@ -1,9 +1,14 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { createMemoryRouter, RouterProvider, type InitialEntry } from 'react-router-dom'
+import { createMemoryRouter, RouterProvider, useLocation, type InitialEntry } from 'react-router-dom'
 import { RequireSignedIn, RequireSignedOut } from './authGates'
 import { authSession, type AuthSession } from '../features/auth/authSession'
+
+function ChatAt() {
+  const { pathname, search, hash } = useLocation()
+  return <p>chat at {pathname + search + hash}</p>
+}
 
 function renderGate(initialEntry: InitialEntry = '/login') {
   const router = createMemoryRouter(
@@ -11,6 +16,7 @@ function renderGate(initialEntry: InitialEntry = '/login') {
       { element: <RequireSignedOut />, children: [{ path: '/login', element: <p>login page</p> }] },
       { path: '/', element: <p>chat page</p> },
       { path: '/dashboard', element: <p>dashboard page</p> },
+      { path: '/chat/:runId', element: <ChatAt /> },
     ],
     { initialEntries: [initialEntry] },
   )
@@ -50,6 +56,17 @@ describe('RequireSignedOut', () => {
 
     expect(screen.getByText('dashboard page')).toBeInTheDocument()
     expect(screen.queryByText('login page')).not.toBeInTheDocument()
+  })
+
+  it('keeps the query string and hash of where the visitor came from', () => {
+    authSession.store.setState({ kind: 'signedIn', email: 'vedant@example.com' }, true)
+
+    renderGate({
+      pathname: '/login',
+      state: { from: { pathname: '/chat/abc123', search: '?tab=summary', hash: '#risks' } },
+    })
+
+    expect(screen.getByText('chat at /chat/abc123?tab=summary#risks')).toBeInTheDocument()
   })
 
   it('falls back to the app root when nothing recorded where the visitor came from', () => {

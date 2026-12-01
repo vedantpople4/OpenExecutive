@@ -1,8 +1,8 @@
-import { Navigate, Outlet, useLocation } from 'react-router-dom'
+import { Navigate, Outlet, useLocation, type Path } from 'react-router-dom'
 import { useAuthSession } from '../features/auth/authSession'
 
 interface FromLocationState {
-  readonly from?: { readonly pathname?: string }
+  readonly from?: Partial<Path>
 }
 
 export function RequireSignedOut() {
@@ -15,7 +15,7 @@ export function RequireSignedOut() {
 
   if (session.kind === 'signedIn') {
     const state = location.state as FromLocationState | null
-    return <Navigate to={state?.from?.pathname ?? '/'} replace />
+    return <Navigate to={state?.from ?? '/'} replace />
   }
 
   return <Outlet />
