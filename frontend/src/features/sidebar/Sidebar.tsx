@@ -3,6 +3,7 @@ import { SelectionPanel } from './SelectionPanel'
 import { TeamRosterPanel } from './TeamRosterPanel'
 import { HistorySection } from './HistorySection'
 import { useRunStore } from '../../stores/useRunStore'
+import { SignOutButton } from '../auth/SignOutButton'
 import './Sidebar.css'
 
 interface SidebarProps {
@@ -96,6 +97,8 @@ export function Sidebar({ collapsed = false, onToggleCollapse }: SidebarProps) {
           </nav>
         </>
       )}
+
+      <SignOutButton collapsed={collapsed} />
     </aside>
   )
 }

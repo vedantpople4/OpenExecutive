@@ -48,3 +48,11 @@ def create_session(payload: SessionRequest, response: Response) -> dict[str, boo
 
     auth.set_session_cookie(response, user_id)
     return {"ok": True}
+
+
+@router.delete("/auth/session", status_code=204, dependencies=[Depends(auth.verify_origin)])
+def delete_session(response: Response) -> None:
+    """Sign out. Idempotent: no session check, so a missing or broken cookie
+    can still be cleared. No content-type guard either; DELETE has no body and
+    no HTML form can issue it."""
+    auth.clear_session_cookie(response)

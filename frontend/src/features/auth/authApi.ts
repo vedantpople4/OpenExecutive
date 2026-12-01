@@ -1,0 +1,39 @@
+import { API_BASE_URL } from '../../api/client'
+
+/** Exchanges a freshly-verified Supabase access token for the backend's own HttpOnly session
+ * cookie (POST /auth/session, see backend/app/routers/auth.py). Everything downstream —
+ * including the SSE stream, which cannot carry an Authorization header — rides on that cookie,
+ * never on this token again.
+ *
+ * Deliberately not in api/endpoints.ts: that dispatcher's contract is that its mock and real
+ * implementations mean the same thing, and a mock session exchange would be a lie. "There is
+ * no backend to hold a session" is the store's 'disabled' state instead.
+ */
+export async function createBackendSession(accessToken: string): Promise<void> {
+  const response = await fetch(`${API_BASE_URL}/auth/session`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ access_token: accessToken }),
+  })
+  if (!response.ok) {
+    throw new Error('Could not start a session with the server.')
+  }
+}
+
+/** Ends the backend session (DELETE /auth/session). The route is idempotent, so a cookie that
+ * already lapsed still answers 204. A network failure is rethrown with the same wording as a
+ * refusal because the caller shows the message, and "Failed to fetch" means nothing to a user. */
+export async function destroyBackendSession(): Promise<void> {
+  const failure = new Error('Could not sign out. Check your connection and try again.')
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/session`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+  } catch {
+    throw failure
+  }
+  if (!response.ok) throw failure
+}

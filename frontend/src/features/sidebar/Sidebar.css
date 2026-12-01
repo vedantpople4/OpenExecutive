@@ -62,7 +62,9 @@
 
 .sidebar__section--history {
   flex: 1;
-  min-height: 0;
+  /* A floor rather than 0: on a short window the sidebar itself scrolls instead of crushing
+     the history list to nothing under the panels above and the sign-out row below. */
+  min-height: 10rem;
   overflow-y: auto;
 }
 

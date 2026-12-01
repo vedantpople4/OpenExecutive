@@ -97,18 +97,40 @@ jobs:
       - name: Build the web image
         run: |
           docker build -f frontend/Dockerfile \
-            --build-arg VITE_API_BASE_URL=/api -t openexec-web .
+            --build-arg VITE_API_BASE_URL=/api \
+            --build-arg VITE_SUPABASE_URL=https://ci.supabase.invalid \
+            --build-arg VITE_SUPABASE_ANON_KEY=ci-anon-key \
+            -t openexec-web .
 
       - name: Web build must fail without VITE_API_BASE_URL
         # src/api/client.ts falls back to the in-memory mock layer when the
         # base URL is empty, so an unguarded build ships a bundle that serves
         # fabricated decisions. Assert the guard is still wired.
         run: |
+          # Supabase args set so the API base URL is the only thing missing.
           if docker build -f frontend/Dockerfile \
-               --build-arg VITE_API_BASE_URL= -t openexec-web-should-fail . ; then
+               --build-arg VITE_API_BASE_URL= \
+               --build-arg VITE_SUPABASE_URL=https://ci.supabase.invalid \
+               --build-arg VITE_SUPABASE_ANON_KEY=ci-anon-key \
+               -t openexec-web-should-fail . ; then
             echo "Build succeeded with an empty VITE_API_BASE_URL -- the guard"
             echo "in frontend/Dockerfile is gone. That bundle would silently"
             echo "serve mock data."
+            exit 1
+          fi
+          echo "Guard held: the build refused."
+
+      - name: Web build must fail without the Supabase config
+        # A bundle without it renders a login page nobody can submit, behind
+        # a route guard that admits nobody.
+        run: |
+          if docker build -f frontend/Dockerfile \
+               --build-arg VITE_API_BASE_URL=/api \
+               --build-arg VITE_SUPABASE_URL= \
+               --build-arg VITE_SUPABASE_ANON_KEY= \
+               -t openexec-web-no-auth-should-fail . ; then
+            echo "Build succeeded with no Supabase config -- that bundle"
+            echo "could not sign anyone in."
             exit 1
           fi
           echo "Guard held: the build refused."
@@ -136,6 +158,14 @@ jobs:
           JSON
 
           export OPENEXEC_SETTINGS_FILE=/tmp/openexec/settings.json
+          # docker-compose.yml requires DATABASE_URL, and compose checks that
+          # before docker-compose.local.yml's own value replaces it. Unset,
+          # this step stopped there and checked nothing (red since Sep 4).
+          export DATABASE_URL=postgresql://postgres:postgres@postgres:5432/openexec
+          export OPENEXEC_CORS_ORIGINS=http://localhost
+          export OPENEXEC_SESSION_SECRET=ci-session-secret
+          export VITE_SUPABASE_URL=https://ci.supabase.invalid
+          export VITE_SUPABASE_ANON_KEY=ci-anon-key
           COMPOSE="docker compose -f docker-compose.yml -f docker-compose.local.yml"
           $COMPOSE up -d --build
 
@@ -157,6 +187,17 @@ jobs:
 
           # Proves the SPA is served.
           curl -fsS localhost/ | grep -qi '<div id="root"'
+
+          # Proves OPENEXEC_CORS_ORIGINS reaches the API through nginx: a
+          # mutating request carrying the public origin is accepted, any
+          # other origin is refused. Every GET above passes without it.
+          echo "--- origin check on DELETE /api/auth/session ---"
+          ok=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+                 -H 'Origin: http://localhost' localhost/api/auth/session)
+          bad=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE \
+                  -H 'Origin: https://evil.example' localhost/api/auth/session)
+          echo "public origin: $ok, foreign origin: $bad"
+          test "$ok" = 204 && test "$bad" = 403
 
           # --workers 1 is load-bearing (in-process SSE fan-out, run lock,
           # cancellation registry). python:slim has no `ps`, so read PID 1's

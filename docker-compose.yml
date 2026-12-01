@@ -29,6 +29,15 @@ services:
       # Turns a missing or misplaced LLM config into a boot failure instead of
       # a full deliberation of stub reports. See probe_settings in app/main.py.
       OPENEXEC_REQUIRE_SETTINGS: "1"
+      # The origin browsers send, e.g. https://openexec.example.com (TLS ends at
+      # Cloudflare, so it is https even though nginx serves :80). verify_origin
+      # refuses every POST and DELETE from any other origin, and the default
+      # only allows the Vite dev server, so without this nobody can submit a
+      # decision or sign out. Comma-separate several.
+      OPENEXEC_CORS_ORIGINS: ${OPENEXEC_CORS_ORIGINS:?set OPENEXEC_CORS_ORIGINS in .env}
+      # Signs the session cookie. Unset, every container start picks a new
+      # random secret and signs everybody out.
+      OPENEXEC_SESSION_SECRET: ${OPENEXEC_SESSION_SECRET:?set OPENEXEC_SESSION_SECRET in .env}
     volumes:
       # The LLM credentials. Mounted read-only, never baked into the image
       # (.dockerignore excludes settings.json from the build context).
@@ -47,6 +56,8 @@ services:
         # Baked into the bundle at build time. Relative, so the browser hits
         # the same origin nginx already serves the SPA from.
         VITE_API_BASE_URL: ${VITE_API_BASE_URL:-/api}
+        VITE_SUPABASE_URL: ${VITE_SUPABASE_URL:?set VITE_SUPABASE_URL in .env}
+        VITE_SUPABASE_ANON_KEY: ${VITE_SUPABASE_ANON_KEY:?set VITE_SUPABASE_ANON_KEY in .env}
     restart: unless-stopped
     ports:
       - "${WEB_PORT:-80}:80"

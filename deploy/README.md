@@ -165,13 +165,42 @@ origin hop is plaintext. Fine for a demo, not for real data.
 
 </details>
 
-## 7. Start
+## 7. Sign-in and origin settings
+
+Sign-in is Supabase email and password. The browser signs in with Supabase,
+and the API swaps that token for its own session cookie. Four values in
+`.env`, all required: `docker compose` refuses to start without them.
+
+```bash
+# Supabase dashboard -> Project Settings -> API. The anon key is public by design.
+echo 'VITE_SUPABASE_URL=https://<ref>.supabase.co' | sudo tee -a /opt/openexec/.env
+echo 'VITE_SUPABASE_ANON_KEY=<anon key>' | sudo tee -a /opt/openexec/.env
+
+# The exact origin from step 6, https and no trailing slash. Every POST and
+# DELETE from any other origin is refused, so a typo here shows up as
+# "submitting a decision fails" and "sign out fails", not as a startup error.
+echo 'OPENEXEC_CORS_ORIGINS=https://<your-domain>' | sudo tee -a /opt/openexec/.env
+
+# Signs the session cookie. Keep it stable: changing it signs everyone out.
+echo "OPENEXEC_SESSION_SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(32))')" \
+  | sudo tee -a /opt/openexec/.env
+```
+
+In the Supabase dashboard, also set **Authentication -> URL Configuration ->
+Site URL** to `https://<your-domain>`. Sign-up confirmation emails link there,
+and the default is `http://localhost:3000`, so until you change it every new
+user's confirmation link points at localhost.
+
+The `VITE_` values are baked into the web bundle at build time. After changing
+either one, rebuild with `--build`. Restarting the container is not enough.
+
+## 8. Start
 
 ```bash
 docker compose up -d --build
 ```
 
-## 8. Verify
+## 9. Verify
 
 ```bash
 # Resolved config path and whether the mount landed
@@ -188,8 +217,11 @@ docker compose logs -f api
 `OPENEXEC_REQUIRE_SETTINGS=1` the container should have refused to boot
 instead, so if you see this, check that variable is still set.
 
-Then open `https://<your-domain>/` and submit a decision. A full deliberation
-is 5–26 sequential LLM calls, roughly 5–10 minutes.
+Then open `https://<your-domain>/`. You should land on the sign-in page. Sign
+in, submit a decision, and sign out from the bottom of the sidebar. If
+submitting returns 403, `OPENEXEC_CORS_ORIGINS` does not match the address
+bar exactly. A full deliberation is 5–26 sequential LLM calls, roughly 5–10
+minutes.
 
 ---
 
@@ -230,7 +262,8 @@ directory before writing the real file.
 Same images, plus a disposable Postgres instead of Supabase:
 
 ```bash
-cp .env.example .env       # set OPENEXEC_SETTINGS_FILE=./settings.json
+cp .env.example .env       # set OPENEXEC_SETTINGS_FILE=./settings.json, and the
+                           # four step-7 values with OPENEXEC_CORS_ORIGINS=http://localhost
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
 docker compose -f docker-compose.yml -f docker-compose.local.yml \
   run --rm api python -m scripts.create_tables

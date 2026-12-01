@@ -143,6 +143,56 @@ def test_create_session_sets_a_locked_down_cookie():
 def test_create_session_rejects_an_invalid_token():
     response = client.post("/auth/session", json={"access_token": "not-a-jwt"})
     assert response.status_code == 401
+
+
+def _origin(origin: str = "http://localhost:5173") -> dict[str, str]:
+    return {"Origin": origin}
+
+
+def test_delete_session_expires_the_cookie_with_the_same_policy_it_was_set_with(
+    client: TestClient,
+):
+    response = client.delete("/auth/session", headers=_origin())
+    assert response.status_code == 204
+    assert response.content == b""
+
+    set_cookie = response.headers["set-cookie"]
+    assert set_cookie.startswith("oe_session=;") or set_cookie.startswith('oe_session="";')
+    assert "Max-Age=0" in set_cookie
+    assert "Path=/" in set_cookie
+    assert "HttpOnly" in set_cookie
+    assert "Secure" in set_cookie
+    assert "samesite=strict" in set_cookie.lower()
+
+
+def test_delete_session_leaves_the_client_unauthenticated(_reset_tables):
+    # Logs in through the real endpoint rather than seeding the jar, so the
+    # cookie carries the domain the Set-Cookie on DELETE will be matched
+    # against. https because the cookie is Secure.
+    browser = TestClient(app, base_url="https://testserver", headers=_origin())
+    login = browser.post("/auth/session", json={"access_token": _sign(_valid_claims())})
+    assert login.status_code == 200
+    assert browser.get("/decisions").status_code == 200
+
+    assert browser.delete("/auth/session").status_code == 204
+    assert browser.get("/decisions").status_code == 401
+
+
+def test_delete_session_without_a_cookie_still_succeeds(anon_client: TestClient):
+    response = anon_client.delete("/auth/session", headers=_origin())
+    assert response.status_code == 204
+
+
+def test_delete_session_rejects_a_foreign_origin_and_keeps_the_cookie(client: TestClient):
+    response = client.delete("/auth/session", headers=_origin("https://evil.example"))
+    assert response.status_code == 403
+    assert "set-cookie" not in response.headers
+    assert client.get("/decisions").status_code == 200
+
+
+def test_delete_session_rejects_a_missing_origin(anon_client: TestClient):
+    response = anon_client.delete("/auth/session")
+    assert response.status_code == 403
     assert "not-a-jwt" not in response.text
 
 

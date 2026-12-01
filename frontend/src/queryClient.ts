@@ -1,20 +1,24 @@
 import { MutationCache, QueryCache, QueryClient } from '@tanstack/react-query'
 import { ApiError } from './api/client'
-import { router } from './routes/router'
+import { authSession } from './features/auth/authSession'
 
-export function isAuthError(error: unknown): boolean {
-  return error instanceof ApiError && (error.status === 401 || error.status === 403)
+function isSessionRejected(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 401
 }
 
-/** A session that's expired or was never there looks the same everywhere: send the user to
- * /login. This runs once per request via the cache-level callback (not per-observer, which
- * TanStack Query v5 dropped for exactly this kind of side effect) rather than duplicated in
- * every hook, and skips it if already there so a query firing on the login page itself can't
- * loop. */
-function redirectToLoginOn401(error: unknown) {
-  if (isAuthError(error) && router.state.location.pathname !== '/login') {
-    void router.navigate('/login')
-  }
+function isOriginRejected(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 403
+}
+
+export function isAuthError(error: unknown): boolean {
+  return isSessionRejected(error) || isOriginRejected(error)
+}
+
+// Never navigate from here. While the store still says signedIn, a jump to /login is bounced
+// straight back by RequireSignedOut and the query refires: an infinite loop. Expiring the
+// session lets RequireSignedIn do the one redirect.
+function expireRejectedSession(error: unknown) {
+  if (isSessionRejected(error)) authSession.expire()
 }
 
 export const queryClient = new QueryClient({
@@ -26,6 +30,6 @@ export const queryClient = new QueryClient({
       retry: (failureCount, error) => !isAuthError(error) && failureCount < 3,
     },
   },
-  queryCache: new QueryCache({ onError: redirectToLoginOn401 }),
-  mutationCache: new MutationCache({ onError: redirectToLoginOn401 }),
+  queryCache: new QueryCache({ onError: expireRejectedSession }),
+  mutationCache: new MutationCache({ onError: expireRejectedSession }),
 })
