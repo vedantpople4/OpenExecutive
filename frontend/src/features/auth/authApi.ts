@@ -20,3 +20,20 @@ export async function createBackendSession(accessToken: string): Promise<void> {
     throw new Error('Could not start a session with the server.')
   }
 }
+
+/** Ends the backend session (DELETE /auth/session). The route is idempotent, so a cookie that
+ * already lapsed still answers 204. A network failure is rethrown with the same wording as a
+ * refusal because the caller shows the message, and "Failed to fetch" means nothing to a user. */
+export async function destroyBackendSession(): Promise<void> {
+  const failure = new Error('Could not sign out. Check your connection and try again.')
+  let response: Response
+  try {
+    response = await fetch(`${API_BASE_URL}/auth/session`, {
+      method: 'DELETE',
+      credentials: 'include',
+    })
+  } catch {
+    throw failure
+  }
+  if (!response.ok) throw failure
+}

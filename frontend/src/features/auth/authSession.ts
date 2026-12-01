@@ -12,7 +12,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { USE_MOCK_API } from '../../api/client'
 import { getSupabaseClient } from '../../api/supabaseClient'
-import { createBackendSession } from './authApi'
+import { createBackendSession, destroyBackendSession } from './authApi'
 
 export type SignedOutReason =
   | { readonly code: 'noSession' }
@@ -26,11 +26,14 @@ export type AuthSession =
   | { readonly kind: 'signedOut'; readonly reason: SignedOutReason }
   | { readonly kind: 'disabled' }
 
+export type RevokeResult = { readonly ok: true } | { readonly ok: false; readonly message: string }
+
 export interface AuthSessionDeps {
   /** 'disabled' when there is no backend to hold a session (USE_MOCK_API). */
   readonly mode: 'supabase' | 'disabled'
   readonly getSupabaseClient: () => SupabaseClient
   readonly createBackendSession: (accessToken: string) => Promise<void>
+  readonly destroyBackendSession: () => Promise<void>
 }
 
 export interface AuthSessionHandle {
@@ -42,6 +45,8 @@ export interface AuthSessionHandle {
   signUp: (email: string, password: string) => Promise<void>
   /** Records that the backend rejected our cookie. */
   expire: () => void
+  /** Signs the visitor out. Never rejects: a failure comes back as a message to show. */
+  revoke: () => Promise<RevokeResult>
 }
 
 // Resolved at construction, not inside start(), for the reason useAuth's initialAuthState() was
@@ -155,6 +160,41 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       lastExchangedToken = null
       transition({ kind: 'signedOut', reason: { code: 'expired' } })
     },
+
+    // The backend cookie goes first: if that DELETE fails the cookie is still live, and painting
+    // signed-out over it would show a login form to a visitor whose requests still authenticate.
+    async revoke() {
+      if (store.getState().kind !== 'signedIn') return { ok: true }
+      try {
+        await deps.destroyBackendSession()
+      } catch (err) {
+        return {
+          ok: false,
+          message: err instanceof Error ? err.message : 'Could not sign out.',
+        }
+      }
+      // Without this reset, supabase re-emitting the same token would hit adoptSession's dedupe
+      // and report signedIn with no cookie behind it.
+      lastExchangedToken = null
+      transition({ kind: 'signedOut', reason: { code: 'noSession' } })
+
+      // A refresh token left in local storage would sign the visitor straight back in on the
+      // next load, so a failed global sign-out still drops it locally. Neither failure undoes
+      // the sign-out the backend already performed.
+      const auth = deps.getSupabaseClient().auth
+      try {
+        const { error } = await auth.signOut()
+        if (!error) return { ok: true }
+      } catch {
+        // fall through to the local sign-out
+      }
+      try {
+        await auth.signOut({ scope: 'local' })
+      } catch {
+        // nothing further can be cleared from here
+      }
+      return { ok: true }
+    },
   }
 }
 
@@ -165,6 +205,7 @@ export const authSession: AuthSessionHandle = createAuthSession({
   mode: USE_MOCK_API ? 'disabled' : 'supabase',
   getSupabaseClient,
   createBackendSession,
+  destroyBackendSession,
 })
 
 export function useAuthSession(): AuthSession {

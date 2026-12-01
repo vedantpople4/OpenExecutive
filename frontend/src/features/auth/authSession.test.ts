@@ -22,12 +22,17 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
   const signInWithPassword = vi.fn().mockResolvedValue({ error: null })
   const signUp = vi.fn().mockResolvedValue({ error: null })
   const createBackendSession = vi.fn<(accessToken: string) => Promise<void>>().mockResolvedValue()
-  const client = { auth: { onAuthStateChange, signInWithPassword, signUp } }
+  const signOut = vi
+    .fn<(options?: { scope: string }) => Promise<{ error: { message: string } | null }>>()
+    .mockResolvedValue({ error: null })
+  const destroyBackendSession = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const client = { auth: { onAuthStateChange, signInWithPassword, signUp, signOut } }
 
   const auth = createAuthSession({
     mode: 'supabase',
     getSupabaseClient: () => client as unknown as SupabaseClient,
     createBackendSession,
+    destroyBackendSession,
     ...overrides,
   })
 
@@ -41,6 +46,8 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
     createBackendSession,
     signInWithPassword,
     signUp,
+    signOut,
+    destroyBackendSession,
     emit(event: string, session: FakeSession | null) {
       for (const callback of callbacks) callback(event, session)
     },
@@ -238,6 +245,107 @@ describe('authSession', () => {
     expect(h.signUp).toHaveBeenCalledWith({
       email: 'vedant@example.com',
       password: 'hunter22',
+    })
+  })
+
+  describe('revoke', () => {
+    async function signedInHarness() {
+      const h = makeHarness()
+      h.auth.start()
+      h.emit('SIGNED_IN', sessionWith('jwt-one'))
+      await vi.waitFor(() => expect(h.auth.store.getState().kind).toBe('signedIn'))
+      return h
+    }
+
+    it('ends the backend session before touching supabase', async () => {
+      const h = await signedInHarness()
+      const order: string[] = []
+      h.destroyBackendSession.mockImplementation(async () => {
+        order.push('DELETE')
+      })
+      h.signOut.mockImplementation(async () => {
+        order.push('supabase')
+        return { error: null }
+      })
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: true })
+      expect(order).toEqual(['DELETE', 'supabase'])
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'noSession' } })
+    })
+
+    it('stays signedIn and reports the message when the DELETE fails', async () => {
+      const h = await signedInHarness()
+      h.destroyBackendSession.mockRejectedValue(new Error('Could not sign out.'))
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: false, message: 'Could not sign out.' })
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedIn', email: 'vedant@example.com' })
+      expect(h.signOut).not.toHaveBeenCalled()
+    })
+
+    it('falls back to a local supabase sign-out when the global one errors', async () => {
+      const h = await signedInHarness()
+      h.signOut.mockResolvedValueOnce({ error: { message: 'network down' } })
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: true })
+      expect(h.signOut).toHaveBeenLastCalledWith({ scope: 'local' })
+      expect(h.auth.store.getState().kind).toBe('signedOut')
+    })
+
+    it('falls back to a local supabase sign-out when the global one throws', async () => {
+      const h = await signedInHarness()
+      h.signOut.mockRejectedValueOnce(new Error('network down'))
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: true })
+      expect(h.signOut).toHaveBeenLastCalledWith({ scope: 'local' })
+    })
+
+    it('does nothing in disabled mode', async () => {
+      const h = makeHarness({ mode: 'disabled' })
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: true })
+      expect(h.destroyBackendSession).not.toHaveBeenCalled()
+      expect(h.signOut).not.toHaveBeenCalled()
+      expect(h.auth.store.getState()).toEqual({ kind: 'disabled' })
+    })
+
+    it('is harmless to run a second time', async () => {
+      const h = await signedInHarness()
+      await h.auth.revoke()
+
+      const result = await h.auth.revoke()
+
+      expect(result).toEqual({ ok: true })
+      expect(h.destroyBackendSession).toHaveBeenCalledTimes(1)
+      expect(h.signOut).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays signedOut{noSession} when supabase then emits SIGNED_OUT', async () => {
+      const h = await signedInHarness()
+      await h.auth.revoke()
+
+      h.emit('SIGNED_OUT', null)
+
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'noSession' } })
+    })
+
+    it('re-exchanges the same token if supabase re-emits it after sign-out', async () => {
+      const h = await signedInHarness()
+      await h.auth.revoke()
+
+      h.emit('SIGNED_IN', sessionWith('jwt-one'))
+
+      await vi.waitFor(() => expect(h.auth.store.getState().kind).toBe('signedIn'))
+      expect(h.createBackendSession).toHaveBeenCalledTimes(2)
     })
   })
 })

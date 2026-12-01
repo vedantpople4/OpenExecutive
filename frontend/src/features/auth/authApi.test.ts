@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { createBackendSession } from './authApi'
+import { createBackendSession, destroyBackendSession } from './authApi'
 
 describe('createBackendSession', () => {
   beforeEach(() => {
@@ -28,5 +28,34 @@ describe('createBackendSession', () => {
     await expect(createBackendSession('a-bad-jwt')).rejects.toThrow(
       'Could not start a session with the server.',
     )
+  })
+})
+
+describe('destroyBackendSession', () => {
+  beforeEach(() => {
+    vi.stubGlobal('fetch', vi.fn())
+  })
+
+  it('sends DELETE with the cookie jar attached', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 204 }))
+
+    await destroyBackendSession()
+
+    expect(fetch).toHaveBeenCalledWith(
+      expect.stringMatching(/\/auth\/session$/),
+      expect.objectContaining({ method: 'DELETE', credentials: 'include' }),
+    )
+  })
+
+  it('rejects when the backend fails', async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 500 }))
+
+    await expect(destroyBackendSession()).rejects.toThrow('Could not sign out.')
+  })
+
+  it('rejects with the same readable message when the network fails', async () => {
+    vi.mocked(fetch).mockRejectedValue(new TypeError('Failed to fetch'))
+
+    await expect(destroyBackendSession()).rejects.toThrow('Could not sign out.')
   })
 })
