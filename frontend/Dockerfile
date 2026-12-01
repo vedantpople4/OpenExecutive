@@ -31,6 +31,20 @@ RUN test -n "$VITE_API_BASE_URL" || { \
       exit 1; \
     }
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+
+# Sign-in config, inlined the same way. The anon key is designed to be public.
+# Without these the login page can only say sign-in is not configured, and with
+# the route guard in front of the app that locks every visitor out, so an empty
+# value refuses the build too.
+ARG VITE_SUPABASE_URL
+ARG VITE_SUPABASE_ANON_KEY
+RUN test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY" || { \
+      echo "ERROR: VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY must both be set." >&2; \
+      echo "       Without them nobody can sign in. Refusing to build." >&2; \
+      exit 1; \
+    }
+ENV VITE_SUPABASE_URL=$VITE_SUPABASE_URL
+ENV VITE_SUPABASE_ANON_KEY=$VITE_SUPABASE_ANON_KEY
 RUN npm run build
 
 
