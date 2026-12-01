@@ -1,0 +1,30 @@
+.route-error {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  margin: 2rem;
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--panel-color);
+  color: var(--fg-color);
+}
+
+.route-error p {
+  margin: 0;
+}
+
+.route-error button {
+  padding: 0.4rem 0.9rem;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-color);
+  cursor: pointer;
+}
+
+.route-error button:hover,
+.route-error button:focus-visible {
+  border-color: var(--accent-color);
+}
