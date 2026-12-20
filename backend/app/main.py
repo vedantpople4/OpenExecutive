@@ -10,7 +10,7 @@ from openexec.ai.client import resolve_settings_path
 
 from app.config import get_settings
 from app.routers import agents, auth, compare, dashboard, decisions, events, health
-from app.services import orchestration
+from app.services import orchestration, run_liveness
 
 
 logger = logging.getLogger(__name__)
@@ -56,7 +56,9 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     orchestration.set_main_loop(asyncio.get_running_loop())
     register_default_agents()  # process-wide singleton registry; idempotent
     probe_settings(app)
+    liveness = asyncio.create_task(run_liveness.keep_alive())
     yield
+    liveness.cancel()
 
 
 app = FastAPI(title="OpenExec API", lifespan=lifespan)
