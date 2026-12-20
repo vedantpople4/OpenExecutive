@@ -60,14 +60,6 @@ export function LoginPage() {
             type="button"
             className="login-form__provider"
             disabled={submitting || notice !== null}
-            onClick={() => void handleOAuth('google')}
-          >
-            Continue with Google
-          </button>
-          <button
-            type="button"
-            className="login-form__provider"
-            disabled={submitting || notice !== null}
             onClick={() => void handleOAuth('github')}
           >
             Continue with GitHub
