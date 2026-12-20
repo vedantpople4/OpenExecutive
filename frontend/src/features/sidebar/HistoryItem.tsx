@@ -96,7 +96,7 @@ export function HistoryItem({ decision, isActive }: HistoryItemProps) {
           <span className="history-item__time">{formatRelativeTime(decision.timestamp)}</span>
           {decision.topRisks.length > 0 && (
             <span
-              className="history-item__risk-dot"
+              className="history-item__badge history-item__badge--risk"
               role="img"
               aria-label="Has flagged risks"
               title="Has flagged risks"

@@ -1,3 +1,4 @@
+import { Checkbox } from '../../components/ui/Checkbox'
 import { RoleBadge } from '../../components/RoleBadge'
 import { useRunStore } from '../../stores/useRunStore'
 import type { CXOName } from '../../api/types'
@@ -18,8 +19,7 @@ export function AgentPicker() {
     <div className="agent-picker">
       {AGENTS.map((agent) => (
         <label key={agent.name} className="agent-picker__option">
-          <input
-            type="checkbox"
+          <Checkbox
             checked={selectedAgents.includes(agent.name)}
             onChange={() => toggleAgent(agent.name)}
           />

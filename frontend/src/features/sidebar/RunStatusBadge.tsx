@@ -14,7 +14,7 @@ export function RunStatusBadge({ status }: RunStatusBadgeProps) {
   const label = status === 'error' ? 'Deliberation failed' : 'Stopped before a decision'
   return (
     <span
-      className={`run-status-badge run-status-badge--${status}`}
+      className={`history-item__badge run-status-badge run-status-badge--${status}`}
       role="img"
       aria-label={label}
       title={label}
