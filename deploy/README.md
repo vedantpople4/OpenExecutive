@@ -167,7 +167,7 @@ origin hop is plaintext. Fine for a demo, not for real data.
 
 ## 7. Sign-in and origin settings
 
-Sign-in is Supabase email and password. The browser signs in with Supabase,
+Sign-in is Supabase email and password, or GitHub. The browser signs in with Supabase,
 and the API swaps that token for its own session cookie. Four values in
 `.env`, all required: `docker compose` refuses to start without them.
 
@@ -190,6 +190,18 @@ In the Supabase dashboard, also set **Authentication -> URL Configuration ->
 Site URL** to `https://<your-domain>`. Sign-up confirmation emails link there,
 and the default is `http://localhost:3000`, so until you change it every new
 user's confirmation link points at localhost.
+
+**GitHub sign-in** needs three more settings, none of which live in `.env`:
+
+- Supabase -> Authentication -> URL Configuration -> **Redirect URLs**: add
+  `https://<your-domain>`. An origin missing from this list makes Supabase fall
+  back to Site URL after login, which looks like a login that lands in the
+  wrong place.
+- GitHub -> Settings -> Developer settings -> OAuth Apps: the app's
+  **Authorization callback URL** is `https://<ref>.supabase.co/auth/v1/callback`
+  (not your domain), and its Homepage URL is `https://<your-domain>`.
+- Supabase -> Authentication -> Providers -> GitHub: enabled, with that app's
+  Client ID and secret.
 
 The `VITE_` values are baked into the web bundle at build time. After changing
 either one, rebuild with `--build`. Restarting the container is not enough.
