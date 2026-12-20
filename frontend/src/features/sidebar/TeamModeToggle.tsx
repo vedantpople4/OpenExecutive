@@ -1,3 +1,4 @@
+import { Checkbox } from '../../components/ui/Checkbox'
 import { useRunStore } from '../../stores/useRunStore'
 import './TeamModeToggle.css'
 
@@ -9,12 +10,7 @@ export function TeamModeToggle() {
 
   return (
     <label className={`team-mode-toggle ${disabled ? 'team-mode-toggle--disabled' : ''}`}>
-      <input
-        type="checkbox"
-        checked={teamModeEnabled}
-        disabled={disabled}
-        onChange={toggleTeamMode}
-      />
+      <Checkbox checked={teamModeEnabled} disabled={disabled} onChange={toggleTeamMode} />
       <span>Enable specialist teams</span>
     </label>
   )

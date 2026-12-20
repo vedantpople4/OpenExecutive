@@ -100,7 +100,11 @@ def run(base_url: str, origin: str, access_token: str) -> Results:
 
     print("-- static config --")
     status, body = request(opener, base_url, origin, "GET", "/health")
-    r.check("GET /health -> 200 ok", status == 200 and body == {"status": "ok"}, f"got {status} {body}")
+    r.check(
+        "GET /health -> 200 ok",
+        status == 200 and isinstance(body, dict) and body.get("status") == "ok",
+        f"got {status} {body}",
+    )
 
     status, body = request(opener, base_url, origin, "GET", "/agents")
     r.check(

@@ -41,7 +41,22 @@
   color: var(--dim-color);
 }
 
-.history-item__risk-dot {
+/* Shared shell for the three status indicators that can appear in a row's meta line (risk,
+   run-status, branch) -- same box regardless of whether the content is a dot or a glyph, so
+   they sit on one baseline instead of each picking its own size. */
+.history-item__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0.85rem;
+  height: 0.85rem;
+  flex-shrink: 0;
+  font-size: 0.65rem;
+  line-height: 1;
+}
+
+.history-item__badge--risk::before {
+  content: '';
   width: 0.4rem;
   height: 0.4rem;
   border-radius: 50%;
