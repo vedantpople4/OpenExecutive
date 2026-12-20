@@ -77,3 +77,32 @@
   color: var(--dim-color);
   font-size: 0.78rem;
 }
+
+.login-form__providers {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.login-form__provider {
+  padding: 0.55rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--border-color);
+  background: var(--bg-color);
+  color: var(--fg-color);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.login-form__provider:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.login-form__divider {
+  margin: 0;
+  text-align: center;
+  color: var(--dim-color);
+  font-size: 0.75rem;
+}

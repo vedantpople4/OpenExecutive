@@ -29,6 +29,7 @@ describe('LoginPage', () => {
     authSession.store.setState({ kind: 'signedOut', reason: { code: 'noSession' } }, true)
     vi.spyOn(authSession, 'signIn').mockResolvedValue()
     vi.spyOn(authSession, 'signUp').mockResolvedValue()
+    vi.spyOn(authSession, 'signInWithOAuth').mockResolvedValue()
   })
 
   afterEach(() => {
@@ -142,5 +143,34 @@ describe('LoginPage', () => {
 
     expect(screen.getByText(/must be set to sign in/)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled()
+  })
+
+  it.each([
+    ['Continue with Google', 'google'],
+    ['Continue with GitHub', 'github'],
+  ] as const)('%s starts the %s redirect flow', async (label, provider) => {
+    renderLoginRoute()
+
+    fireEvent.click(screen.getByRole('button', { name: label }))
+
+    await waitFor(() => expect(authSession.signInWithOAuth).toHaveBeenCalledWith(provider))
+  })
+
+  it('surfaces a failed provider sign-in and re-enables the buttons', async () => {
+    vi.mocked(authSession.signInWithOAuth).mockRejectedValue(new Error('Provider is not enabled'))
+    renderLoginRoute()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue with Google' }))
+
+    expect(await screen.findByText('Provider is not enabled')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Continue with Google' })).toBeEnabled()
+  })
+
+  it('disables the provider buttons in mock mode', () => {
+    authSession.store.setState({ kind: 'disabled' }, true)
+
+    renderLoginRoute()
+
+    expect(screen.getByRole('button', { name: 'Continue with GitHub' })).toBeDisabled()
   })
 })

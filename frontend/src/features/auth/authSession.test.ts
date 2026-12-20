@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { createAuthSession, type AuthSession, type AuthSessionDeps } from './authSession'
@@ -21,12 +22,13 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
   })
   const signInWithPassword = vi.fn().mockResolvedValue({ error: null })
   const signUp = vi.fn().mockResolvedValue({ error: null })
+  const signInWithOAuth = vi.fn().mockResolvedValue({ error: null })
   const createBackendSession = vi.fn<(accessToken: string) => Promise<void>>().mockResolvedValue()
   const signOut = vi
     .fn<(options?: { scope: string }) => Promise<{ error: { message: string } | null }>>()
     .mockResolvedValue({ error: null })
   const destroyBackendSession = vi.fn<() => Promise<void>>().mockResolvedValue()
-  const client = { auth: { onAuthStateChange, signInWithPassword, signUp, signOut } }
+  const client = { auth: { onAuthStateChange, signInWithPassword, signUp, signInWithOAuth, signOut } }
 
   const auth = createAuthSession({
     mode: 'supabase',
@@ -46,6 +48,7 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
     createBackendSession,
     signInWithPassword,
     signUp,
+    signInWithOAuth,
     signOut,
     destroyBackendSession,
     emit(event: string, session: FakeSession | null) {
@@ -385,6 +388,26 @@ describe('authSession', () => {
 
       expect(h.createBackendSession).not.toHaveBeenCalled()
       expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'noSession' } })
+    })
+  })
+
+  describe('signInWithOAuth', () => {
+    it('asks supabase to redirect through the provider and back to this origin', async () => {
+      const h = makeHarness()
+
+      await h.auth.signInWithOAuth('github')
+
+      expect(h.signInWithOAuth).toHaveBeenCalledWith({
+        provider: 'github',
+        options: { redirectTo: window.location.origin },
+      })
+    })
+
+    it('rejects with the message supabase gave', async () => {
+      const h = makeHarness()
+      h.signInWithOAuth.mockResolvedValue({ error: { message: 'Provider is not enabled' } })
+
+      await expect(h.auth.signInWithOAuth('google')).rejects.toThrow('Provider is not enabled')
     })
   })
 })

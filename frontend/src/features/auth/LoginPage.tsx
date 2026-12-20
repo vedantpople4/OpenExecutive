@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { authSession, useAuthSession, type AuthSession } from './authSession'
+import { authSession, useAuthSession, type AuthSession, type OAuthProvider } from './authSession'
 import './LoginPage.css'
 
 function blockedMessage(session: AuthSession): string | null {
@@ -37,6 +37,17 @@ export function LoginPage() {
     }
   }
 
+  async function handleOAuth(provider: OAuthProvider) {
+    setSubmitting(true)
+    setFormError(null)
+    try {
+      await authSession.signInWithOAuth(provider)
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Something went wrong.')
+      setSubmitting(false)
+    }
+  }
+
   const notice = blockedMessage(session)
   const expired = session.kind === 'signedOut' && session.reason.code === 'expired'
 
@@ -44,6 +55,25 @@ export function LoginPage() {
     <div className="login-page">
       <form className="login-form" onSubmit={handleSubmit}>
         <h1>OpenExec</h1>
+        <div className="login-form__providers">
+          <button
+            type="button"
+            className="login-form__provider"
+            disabled={submitting || notice !== null}
+            onClick={() => void handleOAuth('google')}
+          >
+            Continue with Google
+          </button>
+          <button
+            type="button"
+            className="login-form__provider"
+            disabled={submitting || notice !== null}
+            onClick={() => void handleOAuth('github')}
+          >
+            Continue with GitHub
+          </button>
+        </div>
+        <p className="login-form__divider">or</p>
         <label>
           Email
           <input
