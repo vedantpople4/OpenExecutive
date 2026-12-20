@@ -26,6 +26,8 @@ export type AuthSession =
   | { readonly kind: 'signedOut'; readonly reason: SignedOutReason }
   | { readonly kind: 'disabled' }
 
+export type OAuthProvider = 'google' | 'github'
+
 export type RevokeResult = { readonly ok: true } | { readonly ok: false; readonly message: string }
 
 export interface AuthSessionDeps {
@@ -43,6 +45,10 @@ export interface AuthSessionHandle {
   start: () => void
   signIn: (email: string, password: string) => Promise<void>
   signUp: (email: string, password: string) => Promise<void>
+  /** Starts the provider's redirect flow. Resolves just before the browser navigates away; the
+   * session arrives on the return trip through the same onAuthStateChange path as a password
+   * sign-in. */
+  signInWithOAuth: (provider: OAuthProvider) => Promise<void>
   /** Records that the backend rejected our cookie. */
   expire: () => void
   /** Signs the visitor out. Never rejects: a failure comes back as a message to show. */
@@ -171,6 +177,14 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
 
     async signUp(email, password) {
       const { error } = await deps.getSupabaseClient().auth.signUp({ email, password })
+      if (error) throw new Error(error.message)
+    },
+
+    async signInWithOAuth(provider) {
+      const { error } = await deps.getSupabaseClient().auth.signInWithOAuth({
+        provider,
+        options: { redirectTo: window.location.origin },
+      })
       if (error) throw new Error(error.message)
     },
 
