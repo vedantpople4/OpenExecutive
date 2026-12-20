@@ -249,8 +249,17 @@ against `_HEARTBEAT_SECONDS`.
 **Updating:**
 
 ```bash
-cd /opt/openexec && git pull && docker compose up -d --build
+cd /opt/openexec && git pull && deploy/wait-for-idle.sh && docker compose up -d --build
 ```
+
+A restart kills any deliberation in progress, so `wait-for-idle.sh` holds the
+deploy until none is running (up to 15 minutes, then it exits non-zero and
+leaves the call to you). A run cut off anyway, by a deploy or a crash, is
+marked failed with an "Interrupted" message about three minutes after its
+process died, and its user can start it again. Every API process heartbeats
+the runs it holds every 30 seconds and fails runs whose heartbeat stopped
+(`app/services/run_liveness.py`). A run held by another live process, such
+as a development API pointed at the same database, is never touched.
 
 **Bind-mount gotcha:** if `/etc/openexec/settings.json` does not exist, Docker
 creates a *directory* at that path rather than failing. The API then

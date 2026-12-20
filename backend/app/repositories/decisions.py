@@ -274,6 +274,47 @@ def fail_decision(run_id: str, error_message: str) -> None:
     )
 
 
+def touch_running(run_ids: list[str]) -> None:
+    """Heartbeat: marks these runs as still held by a live process."""
+    if not run_ids:
+        return
+    with connection() as conn:
+        conn.execute(
+            "UPDATE decisions SET updated_at = now() WHERE id = ANY(%s) AND status = 'running'",
+            (run_ids,),
+        )
+
+
+def fail_abandoned(stale_after_seconds: int, error_message: str) -> list[str]:
+    """Fails every run whose holder stopped heartbeating, and returns their ids.
+
+    One statement with both guards in the WHERE clause, so a run that
+    finishes or gets a heartbeat mid-sweep is left alone.
+    """
+    with connection() as conn:
+        rows = conn.execute(
+            """
+            UPDATE decisions
+            SET status = 'error',
+                updated_at = now(),
+                data = data || jsonb_build_object('error_message', %s::text)
+            WHERE status = 'running'
+                AND updated_at < now() - make_interval(secs => %s)
+            RETURNING id
+            """,
+            (error_message, stale_after_seconds),
+        ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def count_running() -> int:
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT count(*) AS n FROM decisions WHERE status = 'running'"
+        ).fetchone()
+    return row["n"]
+
+
 def has_children(run_id: str, user_id: str) -> bool:
     with connection() as conn:
         row = conn.execute(

@@ -54,6 +54,12 @@ def _unregister_cancel_event(run_id: str) -> None:
         _cancel_events.pop(run_id, None)
 
 
+def held_run_ids() -> list[str]:
+    """Every run this process is holding, queued behind the lock or running."""
+    with _cancel_registry_lock:
+        return list(_cancel_events)
+
+
 def request_cancel(run_id: str) -> bool:
     """Ask a live or queued run to stop at its next checkpoint. Returns False
     when no worker is registered (already finished, or never started here).
