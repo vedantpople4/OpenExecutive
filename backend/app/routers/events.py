@@ -46,14 +46,27 @@ def to_wire_event(item: dict[str, Any]) -> dict[str, Any]:
 
 
 async def event_stream(run_id: str, is_running: bool) -> AsyncIterator[str]:
-    for item in events_repo.list_events(run_id):
-        yield f"data: {json.dumps(to_wire_event(item))}\n\n"
-
     if not is_running:
+        for item in events_repo.list_events(run_id):
+            yield f"data: {json.dumps(to_wire_event(item))}\n\n"
         return
 
+    # Subscribe before reading history, not after. An event published between
+    # the two would otherwise be in neither, and if it was the terminal one the
+    # client would tail a finished run forever. The overlap this creates (an
+    # event both stored and queued) is dropped by event_id below.
     queue = event_bus.subscribe(run_id)
     try:
+        replayed_ids = set()
+        for item in events_repo.list_events(run_id):
+            yield f"data: {json.dumps(to_wire_event(item))}\n\n"
+            if item.get("event_id"):
+                replayed_ids.add(item["event_id"])
+            # is_running was read before this generator started, so the run may
+            # have finished since; its last event is then history, not live.
+            if item.get("type") in _TERMINAL_EVENT_TYPES:
+                return
+
         while True:
             try:
                 event = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_SECONDS)
@@ -62,6 +75,8 @@ async def event_stream(run_id: str, is_running: bool) -> AsyncIterator[str]:
                 # handler ever sees it, but every proxy in the path counts it
                 # as traffic and resets its idle timer.
                 yield ": keepalive\n\n"
+                continue
+            if event.get("event_id") in replayed_ids:
                 continue
             yield f"data: {json.dumps(event)}\n\n"
             if event.get("type") in _TERMINAL_EVENT_TYPES:

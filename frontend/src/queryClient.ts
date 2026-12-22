@@ -16,8 +16,9 @@ export function isAuthError(error: unknown): boolean {
 
 // Never navigate from here. While the store still says signedIn, a jump to /login is bounced
 // straight back by RequireSignedOut and the query refires: an infinite loop. Expiring the
-// session lets RequireSignedIn do the one redirect.
-function expireRejectedSession(error: unknown) {
+// session lets RequireSignedIn do the one redirect. Exported for the requests ChatPage and the
+// deliberation stream make outside React Query, which the caches below never see.
+export function expireRejectedSession(error: unknown) {
   if (isSessionRejected(error)) authSession.expire()
 }
 

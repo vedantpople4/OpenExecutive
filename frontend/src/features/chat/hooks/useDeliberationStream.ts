@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
-import { openDeliberationStream } from '../../../api/endpoints'
+import { getDecisionDetail, openDeliberationStream } from '../../../api/endpoints'
+import { expireRejectedSession } from '../../../queryClient'
 import { useRunStore } from '../../../stores/useRunStore'
 import type { DeliberationEvent } from '../../../api/types'
 
@@ -15,6 +16,7 @@ export function useDeliberationStream(runId: string | null): void {
 
   useEffect(() => {
     if (!runId) return
+    const activeRunId = runId
 
     const controller = useRunStore.getState().activeRun?.abortController
     if (!controller) return
@@ -25,10 +27,18 @@ export function useDeliberationStream(runId: string | null): void {
     function handleMessage(event: { data: string }) {
       const parsed = JSON.parse(event.data) as DeliberationEvent
       appendEvent(parsed)
-      if (parsed.type === 'synthesis_completed') setRunStatus('complete')
+      // Close on either terminal event. The server ends the response right after it, which
+      // EventSource reports as an error, and handleError would then mark a finished run failed.
+      if (parsed.type === 'synthesis_completed') {
+        stream.close()
+        setRunStatus('complete')
+      }
       // Terminal too: without this the run sits at 'streaming' forever, so the
       // stop button and streaming indicator persist on a run that already died.
-      if (parsed.type === 'error_occurred') setRunStatus('error')
+      if (parsed.type === 'error_occurred') {
+        stream.close()
+        setRunStatus('error')
+      }
     }
 
     function handleError() {
@@ -41,6 +51,10 @@ export function useDeliberationStream(runId: string | null): void {
       // safely replaced by a retry.
       stream.close()
       setRunStatus('error')
+      // An EventSource error carries no HTTP status, so a rejected session looks like any
+      // other dropped connection. Ask over fetch, which does say 401, so the visitor gets the
+      // sign-in page instead of a transcript that silently stopped.
+      getDecisionDetail(activeRunId).catch(expireRejectedSession)
     }
 
     function handleAbort() {
