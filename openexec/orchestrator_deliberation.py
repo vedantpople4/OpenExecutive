@@ -1,9 +1,17 @@
 """Deliberation orchestration — multi-round board meeting workflow."""
 
-from typing import TYPE_CHECKING, Any, Dict
+import uuid
+from typing import TYPE_CHECKING, Any, Callable, Dict
 
 from openexec.agents.interface import AgentReport
 from openexec.cancellation import is_cancelled
+from openexec.events import (
+    AgentReportGenerated,
+    AgentSpeaking,
+    DeliberationRoundCompleted,
+    DeliberationRoundStarted,
+    Event,
+)
 
 if TYPE_CHECKING:
     from openexec.ai.client import AIClient
@@ -33,8 +41,10 @@ class DeliberationOrchestrator:
     written back into state so run_synthesis() can surface it.
     """
 
-    def __init__(self, state: "SimulationState", registry, verbose: bool = False) -> None:
+    def __init__(self, state: "SimulationState", registry, verbose: bool = False,
+                 emit: Callable[[Event], None] | None = None) -> None:
         self.state = state
+        self._emit = emit
         self.registry = registry
         self._ai_client = None
         self._ai_clients: Dict[str, Any] = {}
@@ -97,6 +107,38 @@ class DeliberationOrchestrator:
             self._run_ceo_synthesis()
 
         print("\n[green]✓ Deliberation rounds complete[/green]")
+
+    # ------------------------------------------------------------------
+    # Events: sent as each round happens, so a client can follow along
+    # ------------------------------------------------------------------
+
+    def _emit_event(self, event_class: type[Event], **fields: Any) -> None:
+        if self._emit:
+            self._emit(event_class(
+                event_id=str(uuid.uuid4()),
+                aggregate_id=self.state.simulation_id,
+                **fields,
+            ))
+
+    def _emit_report(self, agent_name: str, report: AgentReport) -> None:
+        self._emit_event(AgentReportGenerated, agent_name=agent_name, report_data=report.to_dict())
+
+    def _emit_round_completed(self, round_num: int) -> None:
+        reports = self.state.deliberation_outputs.get(round_num, {})
+        self._emit_event(
+            DeliberationRoundCompleted,
+            round_number=round_num,
+            reports={
+                name: {
+                    "title": r.title,
+                    "summary": r.summary,
+                    "key_findings": r.key_findings,
+                    "recommendations": r.recommendations,
+                    "risks": r.risks,
+                }
+                for name, r in reports.items() if isinstance(r, AgentReport)
+            },
+        )
 
     # ------------------------------------------------------------------
     # Verbose dump helpers
@@ -186,14 +228,17 @@ class DeliberationOrchestrator:
                 pass
 
         round_outputs: Dict[str, AgentReport] = {}
+        self._emit_event(DeliberationRoundStarted, round_number=round_num)
 
         for agent_name in agents_to_invite:
             if is_cancelled(self.state):
                 break
             print(f"  -> {agent_name.upper()} speaking...")
+            self._emit_event(AgentSpeaking, agent_name=agent_name)
             try:
                 report = self._call_agent(agent_name, round_num)
                 round_outputs[agent_name] = report
+                self._emit_report(agent_name, report)
                 if self.verbose:
                     self._dump_agent_report(agent_name, round_num, report)
                 # Track challenges directed at this agent
@@ -203,6 +248,7 @@ class DeliberationOrchestrator:
                 print(f"  [WARN] {agent_name.upper()} deliberation failed: {e}")
 
         self.state.deliberation_outputs[round_num] = round_outputs
+        self._emit_round_completed(round_num)
         return bool(round_outputs)
 
     # ------------------------------------------------------------------
@@ -215,15 +261,22 @@ class DeliberationOrchestrator:
             return
 
         print("  -> CEO synthesising board decision...")
+        self._emit_event(DeliberationRoundStarted, round_number=5)
+        self._emit_event(AgentSpeaking, agent_name="ceo")
         try:
             report = self._call_agent("ceo", 5)
             # Persist the board_decision to state so run_synthesis can find it
             self.state.deliberation_outputs[5] = {"ceo": report}
-            print("  [OK] Board decision produced — writing to state.")
+            self._emit_report("ceo", report)
+            if report.board_decision:
+                print("  [OK] Board decision produced — writing to state.")
+            else:
+                print("  [WARN] CEO replied without a board decision.")
             if self.verbose:
                 self._dump_agent_report("ceo", 5, report)
         except Exception as e:
             print(f"  [WARN] CEO synthesis failed: {e}")
+        self._emit_round_completed(5)
 
     # ------------------------------------------------------------------
     # Agent invocation

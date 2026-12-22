@@ -5,8 +5,7 @@ from openexec.grounding import check_report_grounding
 from openexec.events import (
     Event, SimulationInitialized, InceptionStarted,
     InceptionCompleted, AnalysisStarted, AgentReportGenerated,
-    AnalysisCompleted, DeliberationStarted, DeliberationRoundStarted,
-    DeliberationRoundCompleted, DeliberationCompleted, SynthesisStarted,
+    AnalysisCompleted, DeliberationStarted, DeliberationCompleted, SynthesisStarted,
     SynthesisCompleted, ErrorOccurred, TeamAnalysisStarted, TeamAnalysisCompleted,
     SpecialistReportGenerated, AgentSpeaking
 )
@@ -180,6 +179,7 @@ class Orchestrator:
                         "recommendations": report.recommendations,
                         "risks": report.risks,
                         "alignment_score": report.alignment_score,
+                        "is_fallback": getattr(report, "is_fallback", False),
                     }
                 ))
 
@@ -205,40 +205,17 @@ class Orchestrator:
         ))
 
         print("\n--- Phase 3: DELIBERATION ---")
-        delib = DeliberationOrchestrator(self.state, self.registry, verbose=self.verbose)
+        delib = DeliberationOrchestrator(
+            self.state, self.registry, verbose=self.verbose, emit=self._emit_event
+        )
 
         delib.run_deliberation()
 
-        # Emit a truthful round-started/round-completed pair per round that
-        # actually ran. Rounds pruned by convergence or active_agents never
-        # emitted a "started" event, so the audit trail matches what happened
-        # (round 0 is the Phase-2 blind-report seed, not a real round).
+        # The rounds emitted their own events as they ran. Round 0 is the
+        # Phase-2 blind-report seed, not a real round.
         actual_rounds = sorted(
             r for r in self.state.deliberation_outputs if r != 0
         )
-        for round_num in actual_rounds:
-            self._emit_event(DeliberationRoundStarted(
-                event_id=str(uuid.uuid4()),
-                aggregate_id=self.state.simulation_id,
-                round_number=round_num
-            ))
-
-            round_reports = self.state.deliberation_outputs.get(round_num, {})
-            self._emit_event(DeliberationRoundCompleted(
-                event_id=str(uuid.uuid4()),
-                aggregate_id=self.state.simulation_id,
-                round_number=round_num,
-                reports={
-                    name: {
-                        "title": r.title,
-                        "summary": r.summary,
-                        "key_findings": r.key_findings,
-                        "recommendations": r.recommendations,
-                        "risks": r.risks,
-                    }
-                    for name, r in round_reports.items() if isinstance(r, AgentReport)
-                }
-            ))
 
         self._emit_event(DeliberationCompleted(
             event_id=str(uuid.uuid4()),

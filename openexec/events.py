@@ -91,12 +91,9 @@ class TeamAnalysisStarted(Event):
 class AgentSpeaking(Event):
     """An agent is about to make an LLM call.
 
-    Phase-level only for now (analysis and team phases). Deliberation-round
-    speaking is deferred: DeliberationOrchestrator holds no event store, and
-    round events are reconstructed after the fact, so a round-scoped speaking
-    event would arrive before its round card exists. Deliberately carries no
-    round_number -- the frontend treats a present-but-null value as "in a
-    round", which would misroute it.
+    Deliberately carries no round_number: during deliberation it always follows
+    its DeliberationRoundStarted, so the frontend files it under the round that
+    is running, and under the phase when none is.
     """
     event_type: EventType = EventType.AGENT_SPEAKING
     agent_name: str = ""

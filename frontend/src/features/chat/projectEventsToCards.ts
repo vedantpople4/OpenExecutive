@@ -106,8 +106,8 @@ export function projectEventsToCards(events: DeliberationEvent[]): TranscriptCar
         break
 
       case 'agent_speaking': {
-        const inRound = event.round_number !== undefined && state.currentRound
-        const target = inRound ? state.currentRound : state.currentPhase
+        const target =
+          state.currentRound?.status === 'running' ? state.currentRound : state.currentPhase
         target?.speaking.push({ agentName: event.agent_name })
         break
       }

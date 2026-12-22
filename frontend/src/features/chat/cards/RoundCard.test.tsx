@@ -55,6 +55,13 @@ describe('AgentReportCard', () => {
     expect(screen.getByText(shown)).toBeInTheDocument()
   })
 
+  it('renders a round report whose empty lists the backend left out', () => {
+    const sparse = { title: 'T', summary: 'Still no.', alignment_score: 0.5, round_number: 5 } as AgentReport
+    render(<AgentReportCard entry={{ agentName: 'ceo', report: sparse }} />)
+    fireEvent.click(screen.getByRole('button', { name: /Details/ }))
+    expect(screen.getByText('Still no.')).toBeInTheDocument()
+  })
+
   it('shows position changes only for deliberation rounds', () => {
     const conflicts = ['Too expensive']
     const { rerender } = render(<AgentReportCard entry={{ agentName: 'cfo', report: report({ conflicts }) }} />)

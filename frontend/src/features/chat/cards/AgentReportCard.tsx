@@ -2,13 +2,16 @@ import { RoleBadge } from '../../../components/RoleBadge'
 import { AlignmentScoreMeter } from '../../../components/AlignmentScoreMeter'
 import { CollapsibleSection } from '../../../components/CollapsibleSection'
 import type { AgentReportEntry } from '../chat.types'
+import { toTextList } from '../boardDecision'
 import './AgentReportCard.css'
 
 interface AgentReportCardProps {
   entry: AgentReportEntry
 }
 
-function ListSection({ label, items }: { label: string; items: string[] }) {
+/** `items` can be missing: the backend leaves empty lists out of a report. */
+function ListSection({ label, items: rawItems }: { label: string; items: unknown }) {
+  const items = toTextList(rawItems)
   if (items.length === 0) return null
   return (
     <div className="agent-report-card__list-section">
@@ -56,11 +59,12 @@ export function AgentReportCard({ entry }: AgentReportCardProps) {
 }
 
 function RoundDeltaSection({ report }: { report: AgentReportEntry['report'] }) {
-  const hasDelta =
-    report.agreements.length > 0 ||
-    report.conflicts.length > 0 ||
-    report.required_changes.length > 0 ||
-    report.revised_recommendations.length > 0
+  const hasDelta = [
+    report.agreements,
+    report.conflicts,
+    report.required_changes,
+    report.revised_recommendations,
+  ].some((items) => toTextList(items).length > 0)
 
   if (!hasDelta) return null
 
