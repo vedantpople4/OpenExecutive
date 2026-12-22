@@ -26,7 +26,7 @@ export type AuthSession =
   | { readonly kind: 'signedOut'; readonly reason: SignedOutReason }
   | { readonly kind: 'disabled' }
 
-export type OAuthProvider = 'google' | 'github'
+export type OAuthProvider = 'github'
 
 export type RevokeResult = { readonly ok: true } | { readonly ok: false; readonly message: string }
 

@@ -407,7 +407,7 @@ describe('authSession', () => {
       const h = makeHarness()
       h.signInWithOAuth.mockResolvedValue({ error: { message: 'Provider is not enabled' } })
 
-      await expect(h.auth.signInWithOAuth('google')).rejects.toThrow('Provider is not enabled')
+      await expect(h.auth.signInWithOAuth('github')).rejects.toThrow('Provider is not enabled')
     })
   })
 })
