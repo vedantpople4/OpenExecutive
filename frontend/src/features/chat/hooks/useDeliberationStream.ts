@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { getDecisionDetail, openDeliberationStream } from '../../../api/endpoints'
 import { expireRejectedSession } from '../../../queryClient'
 import { useRunStore } from '../../../stores/useRunStore'
-import type { DeliberationEvent } from '../../../api/types'
+import type { AgentOutputMessage, DeliberationEvent } from '../../../api/types'
 
 /**
  * Owns the streaming connection lifecycle for one run (connect/parse/append/close). No card
@@ -12,6 +12,7 @@ import type { DeliberationEvent } from '../../../api/types'
  */
 export function useDeliberationStream(runId: string | null): void {
   const appendEvent = useRunStore((state) => state.appendEvent)
+  const setLiveOutput = useRunStore((state) => state.setLiveOutput)
   const setRunStatus = useRunStore((state) => state.setRunStatus)
 
   useEffect(() => {
@@ -25,7 +26,11 @@ export function useDeliberationStream(runId: string | null): void {
     setRunStatus('streaming')
 
     function handleMessage(event: { data: string }) {
-      const parsed = JSON.parse(event.data) as DeliberationEvent
+      const parsed = JSON.parse(event.data) as DeliberationEvent | AgentOutputMessage
+      if (parsed.type === 'agent_output') {
+        setLiveOutput(parsed)
+        return
+      }
       appendEvent(parsed)
       // Close on either terminal event. The server ends the response right after it, which
       // EventSource reports as an error, and handleError would then mark a finished run failed.
@@ -70,5 +75,5 @@ export function useDeliberationStream(runId: string | null): void {
       stream.close()
       controller.signal.removeEventListener('abort', handleAbort)
     }
-  }, [runId, appendEvent, setRunStatus])
+  }, [runId, appendEvent, setLiveOutput, setRunStatus])
 }

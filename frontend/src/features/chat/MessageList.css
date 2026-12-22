@@ -16,3 +16,8 @@
   padding: 2rem;
   color: var(--dim-color);
 }
+
+.message-list__waiting {
+  color: var(--dim-color);
+  font-size: 0.85rem;
+}

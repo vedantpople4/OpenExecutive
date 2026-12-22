@@ -362,6 +362,8 @@ class DeliberationOrchestrator:
         from openexec.ai.client import AIClient
 
         print(f"  -> Scribe synthesizing round {round_num} summary...")
+        # Writes no report; the client drops the indicator when the next round starts.
+        self._emit_event(AgentSpeaking, agent_name="scribe")
         client = AIClient()
 
         # Gather raw materials for the scribe: current summary + new round reports

@@ -24,8 +24,14 @@ export function projectEventsToCards(events: DeliberationEvent[]): TranscriptCar
   const cards: TranscriptCard[] = []
   const state: FoldState = { currentPhase: null, currentRound: null }
 
+  /** Nobody is still speaking in something that is over, even if their report never came. */
+  function finish(card: PhaseCardData | RoundCardData) {
+    card.status = 'done'
+    card.speaking = []
+  }
+
   function closeCurrentPhase() {
-    if (state.currentPhase) state.currentPhase.status = 'done'
+    if (state.currentPhase) finish(state.currentPhase)
     state.currentPhase = null
     state.currentRound = null
   }
@@ -61,32 +67,34 @@ export function projectEventsToCards(events: DeliberationEvent[]): TranscriptCar
         openPhase('inception', `phase-inception-${event.event_id}`)
         break
       case 'inception_completed':
-        if (state.currentPhase?.phase === 'inception') state.currentPhase.status = 'done'
+        if (state.currentPhase?.phase === 'inception') finish(state.currentPhase)
         break
 
       case 'analysis_started':
         openPhase('analysis', `phase-analysis-${event.event_id}`)
         break
       case 'analysis_completed':
-        if (state.currentPhase?.phase === 'analysis') state.currentPhase.status = 'done'
+        if (state.currentPhase?.phase === 'analysis') finish(state.currentPhase)
         break
 
       case 'team_analysis_started':
         openPhase('team_analysis', `phase-team-${event.event_id}`)
         break
       case 'team_analysis_completed':
-        if (state.currentPhase?.phase === 'team_analysis') state.currentPhase.status = 'done'
+        if (state.currentPhase?.phase === 'team_analysis') finish(state.currentPhase)
         break
 
       case 'deliberation_started':
         openPhase('deliberation', `phase-deliberation-${event.event_id}`)
         break
       case 'deliberation_completed':
-        if (state.currentPhase?.phase === 'deliberation') state.currentPhase.status = 'done'
+        if (state.currentPhase?.phase === 'deliberation') finish(state.currentPhase)
         break
 
       case 'deliberation_round_started': {
-        if (state.currentRound) state.currentRound.status = 'done'
+        if (state.currentRound) finish(state.currentRound)
+        // The scribe speaks between rounds and files no report.
+        if (state.currentPhase) state.currentPhase.speaking = []
         const round: RoundCardData = {
           kind: 'round',
           id: `round-${event.round_number}-${event.event_id}`,
@@ -101,7 +109,7 @@ export function projectEventsToCards(events: DeliberationEvent[]): TranscriptCar
       }
       case 'deliberation_round_completed':
         if (state.currentRound && state.currentRound.roundNumber === event.round_number) {
-          state.currentRound.status = 'done'
+          finish(state.currentRound)
         }
         break
 

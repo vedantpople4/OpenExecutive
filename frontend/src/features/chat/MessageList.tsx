@@ -90,6 +90,9 @@ export function MessageList({
         {latestActivity}
       </div>
       <UserPromptBubble prompt={prompt} />
+      {isStreaming && cards.length === 0 && (
+        <p className="message-list__waiting">Waiting for the board to start...</p>
+      )}
       {cards.map((card) => (
         // Transform and opacity only -- deliberately never height. The effect below scrolls to
         // an anchor whenever cards.length changes, and animating height would keep moving that

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChatHeader } from './ChatHeader'
 import { ChatPanel } from './ChatPanel'
@@ -52,6 +52,15 @@ export function ChatPage() {
     isError: isDecisionError,
   } = useDecisionDetail(isReplayingPastRun ? routeRunId! : null)
 
+  // A run that is still going is not a past one: after a refresh, or when opened from history,
+  // rejoin its stream. The server replays everything so far, then carries on live.
+  const rejoinPrompt = decisionDetail?.status === 'running' ? decisionDetail.prompt : null
+  useEffect(() => {
+    if (isReplayingPastRun && routeRunId && rejoinPrompt !== null) {
+      startRun(routeRunId, new AbortController(), rejoinPrompt)
+    }
+  }, [isReplayingPastRun, routeRunId, rejoinPrompt, startRun])
+
   // pendingPrompt/liveRunParentId/continuingFrom are sticky across the submit -> startRun ->
   // navigate sequence so nothing flashes away mid-transition (see plan Section 9). They only
   // clear on an explicit reset (Sidebar's "New Decision", which bumps resetSignal), not on the
@@ -85,7 +94,9 @@ export function ChatPage() {
     return [...cards, card]
   }, [cards, submitError])
 
-  const displayPrompt = isReplayingPastRun ? (decisionDetail?.prompt ?? null) : pendingPrompt
+  const displayPrompt = isReplayingPastRun
+    ? (decisionDetail?.prompt ?? null)
+    : ((isViewingActiveRun ? activeRun.prompt : undefined) ?? pendingPrompt)
   const isLoadingReplay = isReplayingPastRun && isDecisionLoading
   const isErrorReplay = isReplayingPastRun && isDecisionError
   const isStreaming =
