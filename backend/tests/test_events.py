@@ -93,6 +93,63 @@ def test_event_stream_tails_live_events_until_terminal(client):
     assert event_bus._subscribers.get("run-live-test") in (None, [])
 
 
+def _stored(event_id: str, event_type: str) -> dict:
+    return {
+        "aggregate_id": "run-race-test",
+        "event_id": event_id,
+        "timestamp": "2026-01-01T00:00:01.000Z",
+        "type": event_type,
+        "payload": {},
+    }
+
+
+def test_event_published_during_replay_is_not_lost(monkeypatch):
+    """The client is still being sent history when the run's last event fires.
+    Missing it left the client tailing a finished run forever."""
+    run_id = "run-race-test"
+    monkeypatch.setattr(
+        events_repo, "list_events", lambda _run_id: [_stored("e1", "inception_started")]
+    )
+
+    async def scenario() -> list[str]:
+        stream = event_stream(run_id, is_running=True)
+        chunks = [await anext(stream)]
+        # e1 is also queued live, as when it lands between subscribe and read.
+        event_bus.publish(run_id, {"type": "inception_started", "event_id": "e1"})
+        event_bus.publish(run_id, {"type": "synthesis_completed", "event_id": "e2"})
+
+        async def drain() -> None:
+            async for chunk in stream:
+                chunks.append(chunk)
+
+        await asyncio.wait_for(drain(), timeout=1)
+        return chunks
+
+    events = _sse_data_lines("".join(asyncio.run(scenario())))
+    assert [e["event_id"] for e in events] == ["e1", "e2"]
+    assert event_bus._subscribers.get(run_id) in (None, [])
+
+
+def test_stream_ends_when_the_run_finished_before_the_replay(monkeypatch):
+    """is_running is read before the generator starts, so it can be stale."""
+    run_id = "run-race-test"
+    monkeypatch.setattr(
+        events_repo,
+        "list_events",
+        lambda _run_id: [_stored("e1", "inception_started"), _stored("e2", "synthesis_completed")],
+    )
+
+    async def scenario() -> list[str]:
+        async def drain() -> list[str]:
+            return [chunk async for chunk in event_stream(run_id, is_running=True)]
+
+        return await asyncio.wait_for(drain(), timeout=1)
+
+    events = _sse_data_lines("".join(asyncio.run(scenario())))
+    assert [e["event_id"] for e in events] == ["e1", "e2"]
+    assert event_bus._subscribers.get(run_id) in (None, [])
+
+
 def test_event_stream_emits_keepalive_while_the_tail_is_silent(client, monkeypatch):
     """A live tail that goes quiet still has to put bytes on the wire.
 

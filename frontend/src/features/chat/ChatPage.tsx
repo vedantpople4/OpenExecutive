@@ -7,6 +7,7 @@ import { useDecisionDetail } from './hooks/useDecisionDetail'
 import { useChatTab } from './hooks/useChatTab'
 import { projectEventsToCards } from './projectEventsToCards'
 import { projectDecisionDetailToCards } from './projectDecisionDetailToCards'
+import { expireRejectedSession } from '../../queryClient'
 import { useRunStore } from '../../stores/useRunStore'
 import { submitPrompt, stopDecision } from '../../api/endpoints'
 import type { BoardDecisionCardData, ErrorCardData, TranscriptCard } from './chat.types'
@@ -119,6 +120,7 @@ export function ChatPage() {
       setContinuingFrom(null)
       navigate(`/chat/${runId}`)
     } catch (err) {
+      expireRejectedSession(err)
       // continuingFrom is deliberately left alone: the branch the user set up is still what
       // they want, and clearing it would silently downgrade the retry to an unparented run.
       setSubmitError(
