@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import type { BoardDecision } from '../../../api/types'
+import { toTextList } from '../boardDecision'
 import './BoardDecisionCard.css'
 
 interface ParsedActionItem {
@@ -33,7 +34,8 @@ interface BoardDecisionCardProps {
 }
 
 export function BoardDecisionCard({ boardDecision, children }: BoardDecisionCardProps) {
-  const actionItems = boardDecision.final_priority_actions.map(parseActionItemString)
+  const actionItems = toTextList(boardDecision.final_priority_actions).map(parseActionItemString)
+  const contingencies = toTextList(boardDecision.contingencies)
 
   return (
     <div className="board-decision-card">
@@ -47,11 +49,16 @@ export function BoardDecisionCard({ boardDecision, children }: BoardDecisionCard
       <div className="board-decision-card__grid">
         <section>
           <h4>Consensus</h4>
-          <List items={boardDecision.consensus_points} />
+          <List items={toTextList(boardDecision.consensus_points)} />
         </section>
         <section>
           <h4>Dissent</h4>
-          <List items={[...boardDecision.dissent_points, ...boardDecision.dissenting_opinions]} />
+          <List
+            items={[
+              ...toTextList(boardDecision.dissent_points),
+              ...toTextList(boardDecision.dissenting_opinions),
+            ]}
+          />
         </section>
       </div>
 
@@ -72,10 +79,10 @@ export function BoardDecisionCard({ boardDecision, children }: BoardDecisionCard
         )}
       </section>
 
-      {boardDecision.contingencies.length > 0 && (
+      {contingencies.length > 0 && (
         <section>
           <h4>Contingencies</h4>
-          <List items={boardDecision.contingencies} />
+          <List items={contingencies} />
         </section>
       )}
 

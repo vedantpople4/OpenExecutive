@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectEventsToCards } from './projectEventsToCards'
 import { buildMockTimeline } from '../../api/mock/timeline'
+import type { BoardDecision } from '../../api/types'
 import type { PhaseCardData } from './chat.types'
 
 const AGENTS = ['ceo', 'cfo', 'cto', 'cmo'] as const
@@ -167,5 +168,22 @@ describe('projectEventsToCards — team analysis phase', () => {
       (p) => p.phase === 'team_analysis',
     )
     expect(teamPhases).toHaveLength(1)
+  })
+
+  it('explains a run that finished with an empty board decision instead of rendering one', () => {
+    const events = buildMockTimeline('run-1', 'test prompt', [...AGENTS]).map((event) =>
+      event.type === 'synthesis_completed'
+        ? { ...event, final_report: { ...event.final_report, board_decision: {} as BoardDecision } }
+        : event,
+    )
+
+    const cards = projectEventsToCards(events)
+
+    expect(cards.some((c) => c.kind === 'board_decision')).toBe(false)
+    expect(cards.at(-1)).toMatchObject({
+      kind: 'error',
+      variant: 'stopped',
+      message: 'No board decision was recorded for this run.',
+    })
   })
 })
