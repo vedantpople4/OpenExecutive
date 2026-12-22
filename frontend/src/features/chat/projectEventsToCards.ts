@@ -1,4 +1,5 @@
 import type { DeliberationEvent } from '../../api/types'
+import { hasBoardDecision, NO_BOARD_DECISION_MESSAGE } from './boardDecision'
 import type { PhaseCardData, PhaseKind, RoundCardData, TranscriptCard } from './chat.types'
 
 interface FoldState {
@@ -131,6 +132,16 @@ export function projectEventsToCards(events: DeliberationEvent[]): TranscriptCar
         break
       case 'synthesis_completed':
         closeCurrentPhase()
+        // The run finishes even when the model's final answer failed, with an empty decision.
+        if (!hasBoardDecision(event.final_report.board_decision)) {
+          cards.push({
+            kind: 'error',
+            id: `no-board-${event.event_id}`,
+            variant: 'stopped',
+            message: NO_BOARD_DECISION_MESSAGE,
+          })
+          break
+        }
         cards.push({
           kind: 'board_decision',
           id: `board-${event.event_id}`,

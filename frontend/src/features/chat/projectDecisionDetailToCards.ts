@@ -1,4 +1,5 @@
 import type { DecisionDetail } from '../../api/types'
+import { hasBoardDecision, NO_BOARD_DECISION_MESSAGE } from './boardDecision'
 import type { AgentReportEntry, RoundCardData, TranscriptCard } from './chat.types'
 
 /**
@@ -62,9 +63,6 @@ export function projectDecisionDetailToCards(detail: DecisionDetail): Transcript
   // A failed or stopped run has no board decision to show. Keying the fallback
   // off the decision's presence (not status alone) means rows persisted before
   // status was exposed still render correctly.
-  const hasBoardDecision =
-    detail.board_decision != null && Object.keys(detail.board_decision).length > 0
-
   if (detail.status === 'error') {
     cards.push({
       kind: 'error',
@@ -72,7 +70,7 @@ export function projectDecisionDetailToCards(detail: DecisionDetail): Transcript
       variant: 'error',
       message: detail.error_message ?? 'This deliberation failed before reaching a decision.',
     })
-  } else if (!hasBoardDecision) {
+  } else if (!hasBoardDecision(detail.board_decision)) {
     cards.push({
       kind: 'error',
       id: `${detail.runId}-incomplete`,
@@ -80,7 +78,7 @@ export function projectDecisionDetailToCards(detail: DecisionDetail): Transcript
       message:
         detail.status === 'stopped'
           ? 'This deliberation was stopped before the board reached a decision. The discussion above is what completed.'
-          : 'No board decision was recorded for this run.',
+          : NO_BOARD_DECISION_MESSAGE,
     })
   } else {
     cards.push({
