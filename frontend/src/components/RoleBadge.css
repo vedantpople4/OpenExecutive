@@ -5,9 +5,7 @@
 .role-badge {
   display: inline-flex;
   align-items: center;
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: 1rem;
+  font-weight: 700;
   color: var(--fg-color);
-  white-space: nowrap;
 }

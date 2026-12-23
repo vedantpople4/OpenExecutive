@@ -1,89 +1,62 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useId, type FormEvent, type KeyboardEvent, type RefObject } from 'react'
 import { useRunStore } from '../../stores/useRunStore'
 import './PromptInput.css'
 
 interface PromptInputProps {
-  /** True once a run is actually streaming and can be aborted — shows Stop instead of Send. */
+  value: string
+  onChange: (value: string) => void
+  textareaRef: RefObject<HTMLTextAreaElement | null>
+  /** True once a run is actually streaming and can be aborted: shows Stop instead of Ask. */
   isStreaming: boolean
-  /** True while submission is blocked for any other reason (in-flight submit, no agents selected). */
-  disabled?: boolean
+  isSubmitting: boolean
+  /** Names who will take part, for when the board itself is not on screen. */
+  showParticipants: boolean
   onSubmit: (prompt: string) => void
   onStop: () => void
 }
+
+const MAX_TEXTAREA_HEIGHT = 200
+const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 /** Grows the textarea to fit its content, up to a cap, then lets it scroll.
  *
  * Height has to be reset to 'auto' before reading scrollHeight -- otherwise the
  * previous (taller) inline height is still applied and scrollHeight can never
  * report a smaller value, so the box grows but never shrinks back. */
-const MAX_TEXTAREA_HEIGHT = 200
-
-function useAutoGrow(value: string) {
-  const ref = useRef<HTMLTextAreaElement>(null)
-
+function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: string) {
   useEffect(() => {
     const el = ref.current
     if (!el) return
     el.style.height = 'auto'
     el.style.height = `${Math.min(el.scrollHeight, MAX_TEXTAREA_HEIGHT)}px`
     el.style.overflowY = el.scrollHeight > MAX_TEXTAREA_HEIGHT ? 'auto' : 'hidden'
-  }, [value])
-
-  return ref
+  }, [ref, value])
 }
 
-function RunConfigSummary() {
+export function PromptInput({
+  value,
+  onChange,
+  textareaRef,
+  isStreaming,
+  isSubmitting,
+  showParticipants,
+  onSubmit,
+  onStop,
+}: PromptInputProps) {
+  const id = useId()
   const selectedAgents = useRunStore((s) => s.selectedAgents)
   const teamModeEnabled = useRunStore((s) => s.teamModeEnabled)
-
-  return (
-    <p className="prompt-input__config-summary">
-      {selectedAgents.length === 0
-        ? 'No agents selected'
-        : selectedAgents.map((a) => a.toUpperCase()).join(', ')}
-      {teamModeEnabled && ' · specialist teams enabled'}
-    </p>
-  )
-}
-
-function ArrowUpIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M8 13V3" />
-      <path d="M3.5 7.5L8 3l4.5 4.5" />
-    </svg>
-  )
-}
-
-function StopIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-      <rect x="4.5" y="4.5" width="7" height="7" rx="1.2" />
-    </svg>
-  )
-}
-
-export function PromptInput({ isStreaming, disabled = false, onSubmit, onStop }: PromptInputProps) {
-  const [value, setValue] = useState('')
-  const selectedAgents = useRunStore((s) => s.selectedAgents)
-  const textareaRef = useAutoGrow(value)
-  const blocked = isStreaming || disabled
+  useAutoGrow(textareaRef, value)
 
   function submit() {
+    if (isStreaming || isSubmitting || selectedAgents.length === 0) return
     const trimmed = value.trim()
-    if (!trimmed || blocked || selectedAgents.length === 0) return
+    if (!trimmed) {
+      textareaRef.current?.focus()
+      return
+    }
     onSubmit(trimmed)
-    setValue('')
+    onChange('')
   }
 
   function handleSubmit(event: FormEvent) {
@@ -92,53 +65,61 @@ export function PromptInput({ isStreaming, disabled = false, onSubmit, onStop }:
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
-    if (event.key === 'Enter' && !event.shiftKey) {
+    // isComposing: Enter also confirms a word in Japanese, Chinese and Korean input.
+    if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault()
       submit()
     }
   }
 
-  const canSend = !disabled && value.trim() !== '' && selectedAgents.length > 0
-
   return (
     <form className="prompt-input" onSubmit={handleSubmit}>
+      <label className="prompt-input__label" htmlFor={`${id}-question`}>
+        {isStreaming ? 'Your next question' : 'Your question'}
+      </label>
       <div className="prompt-input__box">
+        {/* Never disabled: disabling it on submit throws keyboard focus back to the top of the
+            page, and a run takes long enough to draft the next question. */}
         <textarea
+          id={`${id}-question`}
           ref={textareaRef}
           className="prompt-input__textarea"
-          aria-label="Decision prompt"
-          placeholder="Bring a decision to the board..."
+          aria-describedby={`${id}-hint`}
           value={value}
-          onChange={(e) => setValue(e.target.value)}
+          onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
-          disabled={blocked}
           rows={1}
         />
-        {/* One button in one place rather than two that swap position, so the
-            control does not move out from under the cursor mid-run. */}
+        {/* One button in one place, so it does not move out from under the cursor mid-run. */}
         {isStreaming ? (
-          <button
-            type="button"
-            className="prompt-input__action prompt-input__action--stop"
-            onClick={onStop}
-            aria-label="Stop the deliberation"
-            title="Stop"
-          >
-            <StopIcon />
+          <button type="button" className="button prompt-input__stop" onClick={onStop}>
+            Stop the deliberation
           </button>
         ) : (
           <button
             type="submit"
-            className="prompt-input__action"
-            disabled={!canSend}
-            aria-label="Send prompt"
-            title="Send"
+            className="button button--action"
+            disabled={isSubmitting || selectedAgents.length === 0}
           >
-            <ArrowUpIcon />
+            {isSubmitting ? 'Sending…' : 'Ask the board'}
           </button>
         )}
       </div>
-      <RunConfigSummary />
+      <p id={`${id}-hint`} className="prompt-input__hint">
+        {selectedAgents.length === 0 ? (
+          <span className="prompt-input__problem">Choose at least one executive to take part.</span>
+        ) : isStreaming ? (
+          'You can send this once the board has finished.'
+        ) : (
+          <>
+            {showParticipants &&
+              `Going to the ${listFormat.format(selectedAgents.map((a) => a.toUpperCase()))}${
+                teamModeEnabled ? ' and their specialists' : ''
+              }. `}
+            Press Enter to send, or Shift and Enter for a new line.
+          </>
+        )}
+      </p>
     </form>
   )
 }

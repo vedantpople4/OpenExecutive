@@ -51,19 +51,20 @@ describe('a run in progress, opened by refreshing the page', () => {
   it('rejoins the stream and shows what the agent is writing', async () => {
     openRunningDecision()
 
-    expect(await screen.findByText('Waiting for the board to start...')).toBeInTheDocument()
+    expect(await screen.findByText('Waiting for the board to start…')).toBeInTheDocument()
     expect(screen.getByText('Raise prices?')).toBeInTheDocument()
     expect(screen.queryByText(/No board decision/)).not.toBeInTheDocument()
 
     send(event('e1', 'inception_started'))
     send(event('e2', 'agent_speaking', { agent_name: 'ceo' }))
-    expect(screen.getByText('CEO is thinking')).toBeInTheDocument()
+    // Once in the progress strip, once beside the CEO in the transcript.
+    expect(screen.getAllByText('CEO is thinking')).toHaveLength(2)
 
     send({ type: 'agent_output', agent_name: 'ceo', stage: 'thinking', text: 'Weighing churn' })
     expect(screen.getByText('Weighing churn')).toBeInTheDocument()
 
     send({ type: 'agent_output', agent_name: 'ceo', stage: 'writing', text: '{"summary": "Not y' })
-    expect(screen.getByText('CEO is writing')).toBeInTheDocument()
+    expect(screen.getAllByText('CEO is writing')).toHaveLength(2)
     expect(screen.getByText('summary: Not y')).toBeInTheDocument()
     expect(useRunStore.getState().activeRun?.events).toHaveLength(2)
 

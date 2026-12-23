@@ -1,6 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom'
-import { SelectionPanel } from './SelectionPanel'
-import { TeamRosterPanel } from './TeamRosterPanel'
+import { useNavigate } from 'react-router-dom'
 import { HistorySection } from './HistorySection'
 import { useRunStore } from '../../stores/useRunStore'
 import { SignOutButton } from '../auth/SignOutButton'
@@ -9,6 +7,8 @@ import './Sidebar.css'
 interface SidebarProps {
   collapsed?: boolean
   onToggleCollapse?: () => void
+  /** Set when the sidebar is a drawer, which closes instead of collapsing. */
+  onClose?: () => void
 }
 
 /** Two chevrons pointing at the edge the panel moves toward. */
@@ -40,7 +40,15 @@ function CollapseIcon({ collapsed }: { collapsed: boolean }) {
   )
 }
 
-export function Sidebar({ collapsed = false, onToggleCollapse }: SidebarProps) {
+function PlusIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 16 16" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+      <path d="M8 2v12M2 8h12" />
+    </svg>
+  )
+}
+
+export function Sidebar({ collapsed = false, onToggleCollapse, onClose }: SidebarProps) {
   const navigate = useNavigate()
   const resetActiveRun = useRunStore((s) => s.resetActiveRun)
 
@@ -50,8 +58,9 @@ export function Sidebar({ collapsed = false, onToggleCollapse }: SidebarProps) {
   }
 
   return (
-    <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`}>
+    <aside className={`sidebar${collapsed ? ' sidebar--collapsed' : ''}`} aria-label="Your decisions">
       <div className="sidebar__top">
+        {!collapsed && <span className="sidebar__wordmark">OpenExec</span>}
         {onToggleCollapse && (
           <button
             type="button"
@@ -64,39 +73,26 @@ export function Sidebar({ collapsed = false, onToggleCollapse }: SidebarProps) {
             <CollapseIcon collapsed={collapsed} />
           </button>
         )}
+        {onClose && (
+          <button type="button" className="button" onClick={onClose}>
+            Close
+          </button>
+        )}
       </div>
 
-      {/* Unmounted rather than hidden with CSS: HistorySection drives a paged
-          query, and keeping it mounted behind display:none would go on fetching
-          pages nobody can see. */}
-      {collapsed ? (
-        <button
-          type="button"
-          className="sidebar__new-chat sidebar__new-chat--icon"
-          onClick={handleNewDecision}
-          aria-label="New decision"
-          title="New decision"
-        >
-          +
-        </button>
-      ) : (
-        <>
-          <SelectionPanel />
+      <button
+        type="button"
+        className="button button--action sidebar__new"
+        onClick={handleNewDecision}
+        aria-label={collapsed ? 'New decision' : undefined}
+        title={collapsed ? 'New decision' : undefined}
+      >
+        {collapsed ? <PlusIcon /> : 'New decision'}
+      </button>
 
-          <TeamRosterPanel />
-
-          <button type="button" className="sidebar__new-chat" onClick={handleNewDecision}>
-            + New Decision
-          </button>
-
-          <HistorySection />
-
-          <nav className="sidebar__footer-nav" aria-label="Secondary views">
-            <Link to="/compare">Compare</Link>
-            <Link to="/dashboard">Dashboard</Link>
-          </nav>
-        </>
-      )}
+      {/* Unmounted rather than hidden with CSS: HistorySection drives a paged query, and
+          keeping it mounted behind display:none would go on fetching pages nobody can see. */}
+      {!collapsed && <HistorySection />}
 
       <SignOutButton collapsed={collapsed} />
     </aside>

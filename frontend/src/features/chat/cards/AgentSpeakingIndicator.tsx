@@ -1,6 +1,6 @@
-import { RoleBadge } from '../../../components/RoleBadge'
 import { useRunStore } from '../../../stores/useRunStore'
 import type { SpeakingEntry } from '../chat.types'
+import { speakerName } from '../stages'
 import { readableOutput } from '../readableOutput'
 import './AgentSpeakingIndicator.css'
 
@@ -23,16 +23,17 @@ export function AgentSpeakingIndicator({ entry }: AgentSpeakingIndicatorProps) {
 
   return (
     <div className="agent-speaking">
-      <div className="agent-speaking__header">
-        <RoleBadge name={entry.agentName} />
-        {/* No dots: the beam travelling round the border (AgentSpeakingIndicator.css) is the
-            activity signal now, and two of them competing read as noise. */}
-        <span className="agent-speaking__label">
-          {entry.agentName.toUpperCase()} is {isWriting ? 'writing' : 'thinking'}
-        </span>
-      </div>
+      <p className="agent-speaking__label">
+        {speakerName(entry.agentName)} is {isWriting ? 'writing' : 'thinking'}
+      </p>
       {output && (
-        <div className="agent-speaking__output">
+        // Focusable so the arrow keys can scroll back through it.
+        <div
+          className="agent-speaking__output"
+          tabIndex={0}
+          role="group"
+          aria-label={`What ${speakerName(entry.agentName)} is writing`}
+        >
           <p>{isWriting ? readableOutput(output.text) : output.text}</p>
         </div>
       )}

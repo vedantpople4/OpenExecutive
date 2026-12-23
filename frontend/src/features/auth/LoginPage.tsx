@@ -52,7 +52,7 @@ export function LoginPage() {
   const expired = session.kind === 'signedOut' && session.reason.code === 'expired'
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       <form className="login-form" onSubmit={handleSubmit}>
         <h1>OpenExec</h1>
         <div className="login-form__providers">
@@ -105,6 +105,6 @@ export function LoginPage() {
           {mode === 'signIn' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
         </button>
       </form>
-    </div>
+    </main>
   )
 }

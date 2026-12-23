@@ -8,10 +8,13 @@ import { useChatTab } from './hooks/useChatTab'
 import { projectEventsToCards } from './projectEventsToCards'
 import { projectDecisionDetailToCards } from './projectDecisionDetailToCards'
 import { expireRejectedSession } from '../../queryClient'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useRunStore } from '../../stores/useRunStore'
 import { submitPrompt, stopDecision } from '../../api/endpoints'
 import type { BoardDecisionCardData, ErrorCardData, TranscriptCard } from './chat.types'
 import './ChatPage.css'
+
+const STOPPED_MESSAGE = 'You stopped this deliberation before the board reached a decision.'
 
 /**
  * Handles both `/` (new decision) and `/chat/:runId` (resume/view a run — either the one
@@ -39,6 +42,7 @@ export function ChatPage() {
   const teamModeEnabled = useRunStore((s) => s.teamModeEnabled)
   const activeRun = useRunStore((s) => s.activeRun)
   const startRun = useRunStore((s) => s.startRun)
+  const resetActiveRun = useRunStore((s) => s.resetActiveRun)
 
   const isViewingActiveRun = activeRun !== null && activeRun.runId === routeRunId
   useDeliberationStream(isViewingActiveRun ? routeRunId! : null)
@@ -79,7 +83,14 @@ export function ChatPage() {
   }
 
   const cards = useMemo(() => {
-    if (isViewingActiveRun && activeRun) return projectEventsToCards(activeRun.events)
+    if (isViewingActiveRun && activeRun) {
+      const live = projectEventsToCards(activeRun.events)
+      if (activeRun.status !== 'stopped') return live
+      return [
+        ...live,
+        { kind: 'error', id: 'stopped', variant: 'stopped', message: STOPPED_MESSAGE } satisfies ErrorCardData,
+      ]
+    }
     if (isReplayingPastRun && decisionDetail) return projectDecisionDetailToCards(decisionDetail)
     return []
   }, [isViewingActiveRun, activeRun, isReplayingPastRun, decisionDetail])
@@ -97,6 +108,7 @@ export function ChatPage() {
   const displayPrompt = isReplayingPastRun
     ? (decisionDetail?.prompt ?? null)
     : ((isViewingActiveRun ? activeRun.prompt : undefined) ?? pendingPrompt)
+  useDocumentTitle(displayPrompt ?? 'New decision')
   const isLoadingReplay = isReplayingPastRun && isDecisionLoading
   const isErrorReplay = isReplayingPastRun && isDecisionError
   const isStreaming =
@@ -165,6 +177,11 @@ export function ChatPage() {
     navigate('/')
   }
 
+  function handleNewDecision() {
+    resetActiveRun()
+    navigate('/')
+  }
+
   function handleCancelContinue() {
     setContinuingFrom(null)
   }
@@ -183,12 +200,14 @@ export function ChatPage() {
         isLoadingReplay={isLoadingReplay}
         isErrorReplay={isErrorReplay}
         isStreaming={isStreaming}
-        submitDisabled={isSubmitting || isReplayingPastRun}
+        isSubmitting={isSubmitting}
+        isPastDecision={isReplayingPastRun}
         continuingFromPrompt={continuingFrom?.prompt}
         tab={tab}
         boardDecisionCard={boardDecisionCard}
         onSubmit={handleSubmit}
         onStop={handleStop}
+        onNewDecision={handleNewDecision}
         onContinueDecision={handleContinueDecision}
         onCancelContinue={handleCancelContinue}
         onRetry={displayPrompt ? handleRetry : undefined}

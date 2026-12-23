@@ -17,17 +17,17 @@ export function ErrorCard({ error, onRetry }: ErrorCardProps) {
       className={`error-card${stopped ? ' error-card--stopped' : ''}`}
       role={stopped ? undefined : 'alert'}
     >
-      <span className="error-card__icon">{stopped ? '■' : '!'}</span>
+      <span className="error-card__icon" aria-hidden="true">{stopped ? '■' : '!'}</span>
       <div className="error-card__body">
         <p className="error-card__message">{error.message}</p>
         {error.phase && (
           <p className="error-card__meta">
-            {error.phase}
-            {error.agentName && ` — ${error.agentName.toUpperCase()}`}
+            During {error.phase}
+            {error.agentName && `, while the ${error.agentName.toUpperCase()} was speaking`}
           </p>
         )}
         {onRetry && (
-          <button type="button" className="error-card__retry" onClick={onRetry}>
+          <button type="button" className="button error-card__retry" onClick={onRetry}>
             Try again
           </button>
         )}

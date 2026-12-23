@@ -2,10 +2,12 @@ import { StatTiles } from './StatTiles'
 import { TopRisksList } from './TopRisksList'
 import { AgentAlignmentChart } from './AgentAlignmentChart'
 import { ActivityByMonthChart } from './ActivityByMonthChart'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useRegisterDashboard } from './hooks/useRegisterDashboard'
 import './RegisterDashboardPage.css'
 
 export function RegisterDashboardPage() {
+  useDocumentTitle('Dashboard')
   const { data, isLoading, isError } = useRegisterDashboard()
 
   return (

@@ -1,3 +1,3 @@
 export function HistoryEmptyState() {
-  return <p className="sidebar__placeholder">No decisions yet — your first run will show up here.</p>
+  return <p className="sidebar__placeholder">No decisions yet. Your first one will appear here.</p>
 }

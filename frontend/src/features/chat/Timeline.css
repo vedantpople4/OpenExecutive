@@ -1,0 +1,175 @@
+.timeline {
+  position: sticky;
+  top: 1.5rem;
+}
+
+.timeline__status {
+  margin: 0 0 1.25rem;
+}
+
+.timeline__status strong {
+  display: block;
+  font-size: var(--text-large);
+  line-height: 1.25;
+}
+
+.timeline__detail {
+  display: block;
+  color: var(--dim-color);
+  font-size: var(--text-small);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline__tick {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin-right: 0.5rem;
+  vertical-align: -0.125rem;
+  fill: none;
+  stroke: var(--accent-color);
+  stroke-width: 3.5;
+}
+
+.timeline ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.timeline__stages li {
+  position: relative;
+  min-height: 4rem;
+  padding-left: 1.25rem;
+  line-height: 1.3;
+}
+
+.timeline__stages li[data-status='waiting'] {
+  color: var(--dim-color);
+}
+
+.timeline__stages li[data-status='running'] {
+  font-weight: 700;
+}
+
+/* Runs down the margin, or across the top on a narrow screen. --filled goes from 0 to 1. */
+.timeline__line {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0.375rem;
+  background: var(--border-color);
+}
+
+.timeline__line > span {
+  --filled: 0;
+
+  position: absolute;
+  inset: 0;
+  background: var(--accent-color);
+  transform: scaleY(var(--filled));
+  transform-origin: top;
+}
+
+/* A report can take a minute, so the stage in hand has to look alive in between. */
+.timeline__stages li[data-status='running'] .timeline__line {
+  background: var(--action-color);
+  animation: timeline-breathe 1.4s ease-in-out infinite alternate;
+}
+
+@keyframes timeline-breathe {
+  from {
+    background: var(--border-color);
+  }
+}
+
+.timeline__contents {
+  position: relative;
+  padding-left: 1.25rem;
+}
+
+.timeline__contents button {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+
+.timeline__contents button:hover {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.timeline__contents button[aria-current] {
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timeline__stages li[data-status='running'] .timeline__line {
+    animation: none;
+  }
+}
+
+@media (max-width: 72rem) {
+  .timeline {
+    top: 0;
+    z-index: 1;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border-color);
+    background: var(--panel-raised);
+  }
+
+  .timeline__status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 1rem;
+    margin-bottom: 0.5rem;
+  }
+
+  .timeline__stages {
+    display: flex;
+  }
+
+  .timeline__stages li {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    padding: 0.5rem 0.25rem 0 0;
+    font-size: var(--text-small);
+  }
+
+  .timeline__stages .timeline__line {
+    inset: 0 0 auto;
+    width: auto;
+    height: 0.375rem;
+  }
+
+  .timeline__stages .timeline__line > span {
+    transform: scaleX(var(--filled));
+    transform-origin: left;
+  }
+
+  .timeline__contents {
+    padding-left: 0;
+  }
+
+  .timeline__contents > .timeline__line {
+    inset: auto 0 0;
+    width: auto;
+    height: 0.25rem;
+  }
+
+  .timeline__contents > .timeline__line > span {
+    transform: scaleX(var(--filled));
+    transform-origin: left;
+  }
+
+  .timeline__contents ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+  }
+}

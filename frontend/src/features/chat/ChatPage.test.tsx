@@ -94,10 +94,10 @@ describe('ChatPage — a submit that never reaches the server', () => {
   }
 
   async function submit(prompt: string) {
-    fireEvent.change(await screen.findByRole('textbox', { name: /decision prompt/i }), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Your question' }), {
       target: { value: prompt },
     })
-    fireEvent.click(screen.getByRole('button', { name: 'Send prompt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the board' }))
   }
 
   it('surfaces the failure instead of leaving the prompt bubble hanging', async () => {

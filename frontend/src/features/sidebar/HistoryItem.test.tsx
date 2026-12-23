@@ -28,20 +28,20 @@ function renderItem(status?: RunOutcome) {
 describe('HistoryItem run status badge', () => {
   it('badges a failed run', () => {
     renderItem('error')
-    expect(screen.getByLabelText('Deliberation failed')).toBeInTheDocument()
+    expect(screen.getByText('Failed')).toBeInTheDocument()
   })
 
   it('badges a stopped run', () => {
     renderItem('stopped')
-    expect(screen.getByLabelText('Stopped before a decision')).toBeInTheDocument()
+    expect(screen.getByText('Stopped')).toBeInTheDocument()
   })
 
   it.each([['completed' as const], ['running' as const], [undefined]])(
     'stays silent for %s runs',
     (status) => {
       renderItem(status)
-      expect(screen.queryByLabelText('Deliberation failed')).not.toBeInTheDocument()
-      expect(screen.queryByLabelText('Stopped before a decision')).not.toBeInTheDocument()
+      expect(screen.queryByText('Failed')).not.toBeInTheDocument()
+      expect(screen.queryByText('Stopped')).not.toBeInTheDocument()
     },
   )
 })
@@ -78,6 +78,16 @@ describe('HistoryItem delete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
 
     expect(screen.queryByText('Delete permanently?')).not.toBeInTheDocument()
+    expect(deleteDecisionMock).not.toHaveBeenCalled()
+  })
+
+  it('moves focus to Cancel, and Escape puts it back on the delete button', () => {
+    renderItem()
+    fireEvent.click(screen.getByRole('button', { name: /^Delete decision:/ }))
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus()
+
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Cancel' }), { key: 'Escape' })
+    expect(screen.getByRole('button', { name: /^Delete decision:/ })).toHaveFocus()
     expect(deleteDecisionMock).not.toHaveBeenCalled()
   })
 

@@ -18,7 +18,7 @@ describe('describeLatestActivity', () => {
 
   it('names the agent currently working', () => {
     const cards = cardsAfter((t) => t === 'agent_speaking')
-    expect(describeLatestActivity(cards)).toMatch(/^\w+: [A-Z]+ is thinking\.$/)
+    expect(describeLatestActivity(cards)).toMatch(/^[\w ]+: [A-Z]+ is thinking\.$/)
   })
 
   it('reports the alignment score once a report lands', () => {

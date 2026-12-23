@@ -1,21 +1,33 @@
 .tab-switcher {
   display: flex;
-  gap: 0.25rem;
-  padding: 0.5rem 1.5rem 0;
+  gap: 1.5rem;
+  padding: 0 2rem;
+  border-bottom: 1px solid var(--border-color);
+  background: var(--panel-color);
 }
 
 .tab-switcher__tab {
-  padding: 0.4rem 0.9rem;
+  min-height: 2.75rem;
+  padding: 0;
   border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
+  border-block: 3px solid transparent;
+  background: none;
   color: var(--dim-color);
-  font: inherit;
-  font-size: 0.85rem;
   cursor: pointer;
 }
 
-.tab-switcher__tab--active {
+.tab-switcher__tab:hover {
   color: var(--fg-color);
+}
+
+.tab-switcher__tab[aria-selected='true'] {
   border-bottom-color: var(--accent-color);
+  color: var(--fg-color);
+  font-weight: 700;
+}
+
+@media (max-width: 56rem) {
+  .tab-switcher {
+    padding-inline: 1rem;
+  }
 }

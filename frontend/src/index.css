@@ -4,47 +4,58 @@
 
    Variable rather than three static weight files -- one request covers every
    weight, and it is smaller than the two static cuts it replaces. */
-@import '@fontsource-variable/geist';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/literata';
+@import '@fontsource-variable/literata/wght-italic.css';
 @import '@fontsource-variable/geist-mono';
 
+/* Every text/background pair below meets WCAG AA (4.5:1), and --control-border meets the
+   3:1 needed for the edge of an input. --border-color is for dividers only. The sidebar
+   re-declares these same names for its dark surface (features/sidebar/Sidebar.css). */
 :root {
-  /* Neutrals: Claude's dark surfaces -- warm near-blacks, not pure #000, which
-     is what keeps large dark areas from looking like a void. Each step up is a
-     raised surface: page -> panel -> control. */
-  --bg-color: #1f1e1d;
-  --panel-color: #262624;
-  --panel-raised: #302f2d;
-  --fg-color: #faf9f5;
-  --dim-color: #a8a59e;
-  --border-color: #3a3937;
+  --bg-color: #ffffff;
+  --panel-color: #f1f5f3;
+  --panel-raised: #e4ebe8;
+  --fg-color: #13211e;
+  --dim-color: #465a55;
+  --border-color: #cbd6d2;
+  --control-border: #6b7f79;
 
-  /* Accent. Claude's terracotta is hsl(16 61% 59%); this is the same
-     saturation and lightness rotated to blue, so it carries the same visual
-     weight against these neutrals instead of reading as a brighter, louder
-     colour. */
-  --accent-color: #5a93d4;
-  --accent-hover: #77a8de;
-  /* Text on an accent fill. Near-black with a blue cast rather than pure
-     black, so filled buttons do not look like a hole punched in the page. */
-  --accent-contrast: #101a24;
+  --accent-color: #14594b;
+  --accent-hover: #0c4337;
+  --accent-contrast: #ffffff;
 
-  /* Semantic. Desaturated to sit alongside the accent rather than compete. */
-  --danger-color: #e08585;
-  --danger-bg: #37201f;
-  --danger-border: #5c3231;
-  --warning-color: #d9a05b;
-  --info-color: #7fb0dd;
-  --role-specialist: #c98bb4;
+  /* The one loud colour, reserved for the button that starts something. */
+  --action-color: #f4b942;
+  --action-hover: #e5a624;
+  --action-contrast: #1c1503;
+
+  /* The action yellow, as a highlighter would leave it. */
+  --marker: #ffd95e;
+
+  --danger-color: #a32c1a;
+  --danger-bg: #fdf0ed;
+  --danger-border: #d9705f;
+  --warning-color: #875200;
+  --info-color: var(--accent-color);
+  --role-specialist: #6b3a5c;
   --muted-color: var(--dim-color);
 
-  color-scheme: dark;
-  font-family: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
-  /* Geist sets its own optical defaults, so no feature overrides here. Slightly
-     negative tracking at UI sizes -- it is drawn a touch wide for body copy. */
-  letter-spacing: -0.006em;
+  --sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  /* For the document itself. Made for long reading on screens. */
+  --serif: 'Literata Variable', Georgia, serif;
+
+  --text-small: 0.875rem;
+  --text-large: 1.25rem;
+  --measure: 46rem;
+
+  color-scheme: light;
+  /* Drawn by the Braille Institute for low-vision readers: I, l, 1 and O, 0 cannot be
+     mistaken for one another, which matters in a product full of figures. */
+  font-family: var(--sans);
+  font-size: 100%;
+  line-height: 1.5;
   font-synthesis: none;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
 
   color: var(--fg-color);
   background-color: var(--bg-color);
@@ -66,6 +77,26 @@ body {
   color: var(--fg-color);
 }
 
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+h1,
+h2,
+h3 {
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
 code,
 pre {
   font-family: 'Geist Mono Variable', ui-monospace, 'SF Mono', 'Menlo', monospace;
@@ -79,8 +110,66 @@ a:hover {
   color: var(--accent-hover);
 }
 
+/* Shared so a button looks and measures the same wherever it appears. */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--control-border);
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--fg-color);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--panel-raised);
+}
+
+.button:disabled {
+  color: var(--dim-color);
+  cursor: not-allowed;
+}
+
+.button--action:not(:disabled) {
+  border-color: var(--action-color);
+  background: var(--action-color);
+  color: var(--action-contrast);
+}
+
+.button--action:hover:not(:disabled) {
+  background: var(--action-hover);
+}
+
 .page {
   padding: 2rem;
+}
+
+/* A sheet on the desk (features/chat/ChatPage.css): the question, then the report. */
+.paper {
+  padding: 3.5rem 4rem 4rem;
+  background: var(--bg-color);
+  font-family: var(--serif);
+  font-size: 1.125rem;
+  line-height: 1.65;
+}
+
+.paper :is(button, label, legend, textarea) {
+  font-family: var(--sans);
+}
+
+.paper button {
+  font-size: 1rem;
+}
+
+@media (max-width: 72rem) {
+  .paper {
+    padding: 2rem 1.25rem 3rem;
+  }
 }
 
 /* Present to assistive tech, absent from the page. Used for the deliberation live region

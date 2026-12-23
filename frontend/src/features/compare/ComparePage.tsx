@@ -5,10 +5,12 @@ import { ConsensusDissentDiff } from './ConsensusDissentDiff'
 import { ActionItemsDiff } from './ActionItemsDiff'
 import { RisksDiff } from './RisksDiff'
 import { AgentScoreDeltaTable } from './AgentScoreDeltaTable'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useCompare } from './hooks/useCompare'
 import './ComparePage.css'
 
 export function ComparePage() {
+  useDocumentTitle('Compare decisions')
   const { oldId, newId } = useParams<{ oldId?: string; newId?: string }>()
   const hasBothIds = oldId !== undefined && newId !== undefined
   const { data: result, isLoading, isError } = useCompare(oldId ?? null, newId ?? null)

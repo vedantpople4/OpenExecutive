@@ -8,8 +8,8 @@ interface ContinueDecisionButtonProps {
  * "history as a tree" design (see plan Section 9), not a client-side grouping heuristic. */
 export function ContinueDecisionButton({ onContinue }: ContinueDecisionButtonProps) {
   return (
-    <button type="button" className="continue-decision-button" onClick={onContinue}>
-      Continue this decision →
+    <button type="button" className="button continue-decision-button" onClick={onContinue}>
+      Continue this decision
     </button>
   )
 }

@@ -1,7 +1,100 @@
 .chat-panel {
   display: flex;
-  flex-direction: column;
   flex: 1;
-  min-height: 0;
+  flex-direction: column;
   min-width: 0;
+  min-height: 0;
+}
+
+/* Asking is writing the first line of the same document. */
+.chat-page:has(.chat-panel--asking) {
+  position: relative;
+  overflow-y: auto;
+}
+
+.chat-panel--asking {
+  flex: none;
+  gap: 2.5rem;
+  width: min(100% - 4rem, 54rem);
+  margin: 2rem auto;
+}
+
+.chat-panel__intro h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 1.2rem + 2vw, 2.75rem);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.chat-panel__intro p {
+  max-width: 38rem;
+  margin: 0.75rem 0 0;
+  color: var(--dim-color);
+  font-size: 1.125rem;
+}
+
+.chat-panel__reading {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.chat-panel__closed {
+  display: flex;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  padding: 0.75rem max(2rem, calc((100% - 62.5rem) / 2));
+  border-top: 1px solid var(--border-color);
+}
+
+.chat-panel__closed p {
+  margin: 0;
+  color: var(--dim-color);
+}
+
+.chat-panel__examples h2 {
+  margin: 0;
+  font-size: var(--text-large);
+}
+
+.chat-panel__examples ul {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chat-panel__examples li {
+  border-bottom: 1px solid var(--border-color);
+}
+
+.paper .chat-panel__examples button {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.625rem 0;
+  border: none;
+  background: none;
+  font-family: var(--serif);
+  text-align: left;
+  cursor: pointer;
+}
+
+.chat-panel__examples button:hover {
+  color: var(--accent-color);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+@media (max-width: 72rem) {
+  .chat-panel--asking {
+    width: 100%;
+    margin: 0;
+  }
+
+  .chat-panel__closed {
+    padding-inline: 1rem;
+  }
 }

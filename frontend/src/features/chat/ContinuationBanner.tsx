@@ -11,10 +11,10 @@ export function ContinuationBanner({ parentPrompt, onCancel }: ContinuationBanne
   return (
     <div className="continuation-banner">
       <span>
-        Continuing from: <em>{parentPrompt}</em>
+        Building on <strong>{parentPrompt}</strong>
       </span>
-      <button type="button" onClick={onCancel} aria-label="Cancel continuation">
-        ×
+      <button type="button" className="button" onClick={onCancel}>
+        Start fresh instead
       </button>
     </div>
   )

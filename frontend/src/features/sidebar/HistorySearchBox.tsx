@@ -10,8 +10,8 @@ export function HistorySearchBox({ value, onChange }: HistorySearchBoxProps) {
     <input
       type="search"
       className="history-search-box"
-      aria-label="Search decision history"
-      placeholder="Search decisions..."
+      aria-label="Search decisions"
+      placeholder="Search decisions"
       value={value}
       onChange={(e) => onChange(e.target.value)}
     />

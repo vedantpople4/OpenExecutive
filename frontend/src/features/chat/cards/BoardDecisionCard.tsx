@@ -30,29 +30,35 @@ function List({ items }: { items: string[] }) {
 
 interface BoardDecisionCardProps {
   boardDecision: BoardDecision
+  /** Just decided, so the highlighter is drawn across it rather than already there. */
+  isNew?: boolean
   children?: ReactNode
 }
 
-export function BoardDecisionCard({ boardDecision, children }: BoardDecisionCardProps) {
+export function BoardDecisionCard({ boardDecision, isNew = false, children }: BoardDecisionCardProps) {
   const actionItems = toTextList(boardDecision.final_priority_actions).map(parseActionItemString)
   const contingencies = toTextList(boardDecision.contingencies)
 
   return (
-    <div className="board-decision-card">
+    <section className="board-decision-card">
       <div className="board-decision-card__header">
-        <span className="board-decision-card__badge">Board Decision</span>
+        <h2>Board decision</h2>
         {boardDecision.status && <span className="board-decision-card__status">{boardDecision.status}</span>}
       </div>
 
-      {boardDecision.summary && <p className="board-decision-card__summary">{boardDecision.summary}</p>}
+      {boardDecision.summary && (
+        <p className="board-decision-card__summary">
+          <mark className={isNew ? 'is-new' : undefined}>{boardDecision.summary}</mark>
+        </p>
+      )}
 
       <div className="board-decision-card__grid">
         <section>
-          <h4>Consensus</h4>
+          <h3>Consensus</h3>
           <List items={toTextList(boardDecision.consensus_points)} />
         </section>
         <section>
-          <h4>Dissent</h4>
+          <h3>Dissent</h3>
           <List
             items={[
               ...toTextList(boardDecision.dissent_points),
@@ -63,30 +69,39 @@ export function BoardDecisionCard({ boardDecision, children }: BoardDecisionCard
       </div>
 
       <section>
-        <h4>Priority actions</h4>
+        <h3>Priority actions</h3>
         {actionItems.length === 0 ? (
           <p className="board-decision-card__empty">None recorded.</p>
         ) : (
-          <ul className="board-decision-card__actions">
-            {actionItems.map((item, i) => (
-              <li key={i}>
-                <span className="board-decision-card__action-text">{item.action}</span>
-                {item.owner && <span className="board-decision-card__action-owner">{item.owner}</span>}
-                {item.timeframe && <span className="board-decision-card__action-timeframe">{item.timeframe}</span>}
-              </li>
-            ))}
-          </ul>
+          <table className="board-decision-card__actions">
+            <thead>
+              <tr>
+                <th scope="col">Action</th>
+                <th scope="col">Owner</th>
+                <th scope="col">Timeframe</th>
+              </tr>
+            </thead>
+            <tbody>
+              {actionItems.map((item, i) => (
+                <tr key={i}>
+                  <td>{item.action}</td>
+                  <td>{item.owner ?? 'Not set'}</td>
+                  <td>{item.timeframe ?? 'Not set'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         )}
       </section>
 
       {contingencies.length > 0 && (
         <section>
-          <h4>Contingencies</h4>
+          <h3>Contingencies</h3>
           <List items={contingencies} />
         </section>
       )}
 
       {children}
-    </div>
+    </section>
   )
 }

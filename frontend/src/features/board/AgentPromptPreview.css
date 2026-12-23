@@ -1,0 +1,7 @@
+.agent-prompt-preview {
+  max-width: var(--measure);
+  max-height: 20rem;
+  margin: 0;
+  overflow-y: auto;
+  white-space: pre-line;
+}
