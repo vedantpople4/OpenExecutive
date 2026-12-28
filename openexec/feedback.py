@@ -6,6 +6,8 @@ from pathlib import Path
 from typing import Dict, Any, List
 from datetime import datetime
 
+from openexec.utils import store_lock, write_json
+
 
 class FeedbackSystem:
     """Manages feedback on agent recommendations and tracks learning."""
@@ -37,13 +39,11 @@ class FeedbackSystem:
 
     def _save_feedback(self) -> None:
         """Save feedback log to disk."""
-        with open(self.feedback_path, 'w') as f:
-            json.dump(self.feedback_log, f, indent=2)
+        write_json(self.feedback_path, self.feedback_log)
 
     def _save_agent_scores(self) -> None:
         """Save agent scores to disk."""
-        with open(self.agent_scores_path, 'w') as f:
-            json.dump(self.agent_scores, f, indent=2)
+        write_json(self.agent_scores_path, self.agent_scores)
 
     def record_feedback(self, decision_id: str, agent: str, recommendation: str,
                        rating: int, outcome: str, notes: str = "") -> str:
@@ -75,11 +75,15 @@ class FeedbackSystem:
             "notes": notes
         }
 
-        self.feedback_log.append(feedback_entry)
-        self._save_feedback()
+        with store_lock(self.feedback_path):
+            self.feedback_log = self._load_feedback()
+            self.agent_scores = self._load_agent_scores()
 
-        # Update agent scores
-        self._update_agent_score(agent, rating, outcome)
+            self.feedback_log.append(feedback_entry)
+            self._save_feedback()
+
+            # Update agent scores
+            self._update_agent_score(agent, rating, outcome)
 
         return feedback_id
 

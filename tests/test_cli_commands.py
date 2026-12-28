@@ -6,6 +6,8 @@ decision log, so nothing touches the repo or ~/.openexec.
 """
 
 import json
+import re
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -24,6 +26,7 @@ PROMPT = "Should we expand to Berlin?"
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OPENEXEC_SETTINGS_PATH", raising=False)
     # Computed from Path.home() at import, so changing $HOME would not help.
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "home")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "home" / "config.json")
@@ -61,8 +64,7 @@ def results(summary="Expand carefully.", score=0.8, risks=("Hiring risk",), cons
 
 
 def store_decision(root, timestamp, prompt=PROMPT, task="Open office", **kwargs):
-    """Write a record directly: log_decision names files by the second, so two
-    calls in one test would collide."""
+    """Write a record directly, so that the test selects the timestamp."""
     path = root / "decisions" / f"decision_{timestamp}.json"
     path.write_text(json.dumps({
         "timestamp": timestamp, "prompt": prompt, "results": results(**kwargs),
@@ -110,17 +112,16 @@ class TestSetup:
         invoke("setup", "--default")
         settings = json.loads((sandbox / "settings.json").read_text())
         assert settings["ai"]["model"] == "llama3"
-        assert settings["agents"]["enabled"] == ["ceo", "cfo", "cto", "cmo"]
 
     def test_interactive_answers_are_saved(self, sandbox):
-        invoke("setup", input="http://x/v1\nqwen\n0.1\n99\nCEO, cfo\n")
+        # No question about agents: no code reads that setting. Use run --agents.
+        assert "Agents" not in invoke("setup", input="http://x/v1\nqwen\n0.1\n99\n")
         settings = json.loads((sandbox / "settings.json").read_text())
-        assert settings["ai"] == {"base_url": "http://x/v1", "model": "qwen",
-                                  "temperature": 0.1, "max_tokens": 99, "timeout": 120}
-        assert settings["agents"]["enabled"] == ["ceo", "cfo"]
+        assert settings == {"ai": {"base_url": "http://x/v1", "model": "qwen",
+                                   "temperature": 0.1, "max_tokens": 99, "timeout": 120}}
 
     def test_blank_answers_keep_the_ai_defaults(self, sandbox):
-        invoke("setup", input="\n" * 5)
+        invoke("setup", input="\n" * 4)
         ai = json.loads((sandbox / "settings.json").read_text())["ai"]
         assert (ai["model"], ai["temperature"], ai["max_tokens"]) == ("llama3", 0.7, 4096)
 
@@ -176,6 +177,10 @@ class TestDecisionLog:
     def test_unknown_reference_exits_1(self, command):
         assert "ERROR: No decision" in invoke(*command, code=1)
 
+    def test_review_refuses_a_file_that_is_not_a_decision(self, sandbox):
+        (sandbox / "board_report.md").write_text("# Report")
+        assert "ERROR: No decision" in invoke("review", "board_report.md", code=1)
+
     def test_register_aggregates(self, sandbox):
         store_decision(sandbox, "20260101_000000", score=0.6)
         store_decision(sandbox, "20260201_000000", score=0.8)
@@ -209,7 +214,8 @@ class TestDecisionLog:
 
 class TestFeedback:
     def rate(self, *extra, code=0):
-        return invoke("feedback", "d1", "-a", "CFO", *extra, code=code)
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        return invoke("feedback", decision, "-a", "CFO", *extra, code=code)
 
     def test_direct_rating_shows_up_in_performance(self):
         self.rate("-r", "4", "-o", "it worked")
@@ -217,6 +223,38 @@ class TestFeedback:
         assert "CFO Avg Rating: 3.0/5.0 # Ratings: 2 Success Rate: 1/2" in invoke("performance")
         assert "Recent (last 2): 3.0/5.0" in invoke("performance", "cfo")
         assert "No data for CTO" in invoke("performance", "cto")
+
+    def test_unknown_decision_is_not_recorded(self):
+        assert "Decision not found: nope" in invoke(
+            "feedback", "nope", "-a", "cfo", "-r", "5", "-o", "ok", code=1)
+        assert cli.feedback_system.feedback_log == []
+
+    @pytest.mark.parametrize("ref", ["2", "20260101_000000"])
+    def test_index_and_timestamp_open_the_same_run_as_review(self, sandbox, ref):
+        # Both runs have the same prompt, and memory keeps only the last one.
+        store_decision(sandbox, "20260101_000000", summary="Old verdict")
+        store_decision(sandbox, "20260102_000000", summary="New verdict")
+        cli.memory_system.store_conversation(PROMPT, results(summary="New verdict"))
+        (sandbox / "settings.json").write_text('{"ai": {"base_url": "http://127.0.0.1:1/v1"}}')
+        out = invoke("discuss", ref, input="")
+        assert "20260101_000000 (2026-01-01)" in out and "Old verdict" in out
+        invoke("feedback", ref, "-a", "cfo", "-r", "5", "-o", "ok")
+        invoke("feedback", ref, input="5\nok\n")
+        assert [e["decision_id"] for e in cli.feedback_system.feedback_log] == ["20260101_000000"] * 2
+
+    def test_two_decisions_of_one_second_get_their_own_feedback(self, monkeypatch):
+        monkeypatch.setattr("openexec.decision_tracker.datetime",
+                            SimpleNamespace(now=lambda: datetime(2026, 1, 1)))
+        for task in ("First", "Second"):
+            run = results()
+            run["agent_reports"]["cfo"]["recommendations"] = [f"{task} advice"]
+            run["agent_reports"]["cto"] = {"recommendations": ["Placeholder"], "is_fallback": True}
+            cli.decision_tracker.log_decision(PROMPT, run, [])
+        for ref in ("20260101_000000", "20260101_000000_2", "2", "1"):
+            assert "Placeholder" not in invoke("feedback", ref, input="5\nok\n")
+        first, second = ("20260101_000000", "First advice"), ("20260101_000000_2", "Second advice")
+        assert [(e["decision_id"], e["recommendation"]) for e in cli.feedback_system.feedback_log] == [
+            first, second, first, second]
 
     def test_performance_without_data(self):
         assert "No performance data yet" in invoke("performance")
@@ -326,6 +364,21 @@ class TestDryRun:
         assert "Estimated cost" not in out
         assert "--research adds no extra LLM calls" in out
 
+    def test_failed_calls_can_exceed_the_maximum(self, sandbox, monkeypatch):
+        calls = []
+
+        def fail(self, **kwargs):
+            calls.append(1)
+            raise RuntimeError("model down")
+
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", fail)
+        invoke("run", PROMPT, code=1)
+        out = invoke("run", PROMPT, "--dry-run")
+        assert len(calls) > int(re.search(r"calls: \d+-(\d+)", out)[1])
+        assert "Retries after a failed call or a bad reply add more calls" in out
+
     def test_price_from_config(self, sandbox):
         (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0.5}}')
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
@@ -388,17 +441,46 @@ class TestRun:
     def test_missing_settings(self):
         assert "settings.json not found" in invoke("run", PROMPT, code=1)
 
-    def test_writes_a_marked_report_when_the_model_is_down(self, sandbox, monkeypatch):
+    @pytest.mark.parametrize("command", [
+        ["run", PROMPT, "-o", "r.md"], ["quick", PROMPT], ["batch", "p.txt"]])
+    def test_model_down_is_an_error_and_replaces_nothing(self, sandbox, monkeypatch, command):
         # The real orchestrator and client run. Nothing listens on port 1, and
         # without max_retries 0 the client waits 3 seconds for each failed call.
         (sandbox / "settings.json").write_text(
             '{"ai": {"base_url": "http://127.0.0.1:1/v1", "max_retries": 0}}')
+        (sandbox / "p.txt").write_text(PROMPT)
         # The registry keeps each agent, and its client, for the whole test session.
         monkeypatch.setattr(cli.registry, "_agents", {})
+        earlier = cli.memory_system.store_conversation(PROMPT, results(summary="Good verdict"))
+        (sandbox / "r.md").write_text("Good report")
+
+        out = invoke(*command, code=1)
+
+        assert "Cause: OpenExec could not connect to the model server." in out
+        assert "Next step:" in out and "Traceback" not in out
+        assert (sandbox / "r.md").read_text() == "Good report"
+        assert cli.memory_system.get_conversation(earlier)["executive_summary"] == "Good verdict"
+        assert not list((sandbox / "decisions").iterdir())
+        assert not list(sandbox.glob("quick_*")) and not list(sandbox.glob("batch_*"))
+
+    def test_some_placeholders_give_a_marked_report(self, sandbox, monkeypatch):
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        replies = iter([{"title": "Real", "summary": "Real view", "recommendations": ["Real step"]}])
+
+        def reply(self, **kwargs):
+            try:
+                return next(replies)
+            except StopIteration:
+                raise RuntimeError("model down") from None
+
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", reply)
         invoke("run", PROMPT, "-o", "r.md")
         report = (sandbox / "r.md").read_text()
-        assert "# Executive Board Simulation Report" in report
-        assert "Data Integrity Warning" in report
+        assert "Data Integrity Warning" in report and "Real view" in report
+        # `discuss` reads this record, so it must hold only the text of the model.
+        conv, = cli.memory_system.search_memory(PROMPT)
+        assert list(conv["agent_summaries"]) == ["ceo"]
 
     @pytest.mark.parametrize("command", [
         ["run", PROMPT, "-o", "no/r.md"], ["run", PROMPT, "-s", "no/s.md"],
@@ -431,6 +513,9 @@ class TestRun:
     @pytest.mark.parametrize("args, message", [
         (["-w", "bad=0.5"], "Invalid agent name"), (["-w", "cfo=x"], "Invalid weight value"),
         (["-w", "cfo=2"], "between 0.0 and 1.0"), (["-w", "cfo=-0.5"], "between 0.0 and 1.0"),
+        (["-a", "foo"], "Invalid --assume value: 'foo'"), (["-a", "=5"], "Invalid --assume value"),
+        (["-w", "cfo"], "Invalid --weight value: 'cfo'"),
+        (["-a", "foo", "--dry-run"], "Invalid --assume value"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):
@@ -459,6 +544,13 @@ class TestRun:
         assert report.startswith("# Executive Board Simulation Report")
         for name in ("r.html", "r_summary.md", "r_actions.csv"):
             assert (sandbox / name).exists()
+
+    @pytest.mark.parametrize("command", [["run", PROMPT, "--html"], ["demo"]])
+    @pytest.mark.parametrize("name", ["r.html", "r.HTML"])
+    def test_html_does_not_replace_a_report_with_the_same_name(self, simulation, sandbox, command, name):
+        assert "Use -o r.md" in invoke(*command, "-o", name, code=1)
+        assert not (sandbox / name).exists()
+        assert simulation.states == []
 
     def test_unknown_export_format_stops_before_the_simulation(self, simulation):
         assert "Unknown export format: pdf" in invoke("run", PROMPT, "-e", "pdf", code=1)
@@ -510,6 +602,12 @@ class TestRun:
         assert [s.core_prompt for s in simulation.states] == ["Hire?", "Fire?"]
         assert len(list(sandbox.glob("batch_*.md"))) == 2
 
+    def test_batch_continues_after_a_failed_simulation(self, simulation, sandbox):
+        (sandbox / "p.txt").write_text("Hire?\nFire?\n")
+        simulation.error = RuntimeError("model down")
+        assert "ERROR: 2 of 2 simulations failed: 1, 2" in invoke("batch", "p.txt", code=1)
+        assert len(simulation.states) == 2
+
     def test_batch_empty_file(self, sandbox):
         (sandbox / "p.txt").write_text("\n\n")
         assert "No prompts in file" in invoke("batch", "p.txt", code=1)
@@ -540,6 +638,10 @@ class TestDiscuss:
         for fact in (PROMPT, "Runway is 18 months", "Cap spend", "Hiring risk"):
             assert fact in llm[1][1]
 
+    def test_no_answer_at_all_exits_1(self, llm):
+        cli.memory_system.store_conversation(PROMPT, results())
+        assert "The model did not answer any question" in invoke("discuss", input="boom\n", code=1)
+
     def test_end_of_input_ends_the_session(self, llm):
         decision = cli.memory_system.store_conversation(PROMPT, results())
         invoke("discuss", decision, input="")
@@ -552,6 +654,16 @@ class TestDiscuss:
     def test_needs_settings(self):
         cli.memory_system.store_conversation(PROMPT, results())
         assert "settings.json not found" in invoke("discuss", code=1)
+
+
+@pytest.mark.parametrize("command", [["run", PROMPT], ["discuss"]])
+def test_settings_path_comes_from_the_environment(simulation, sandbox, monkeypatch, command):
+    cli.memory_system.store_conversation(PROMPT, results())
+    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", "other.json")
+    out = invoke(*command, code=1)  # ./settings.json exists, but the engine does not read it.
+    assert "other.json not found" in out and "OPENEXEC_SETTINGS_PATH" in out
+    (sandbox / "settings.json").rename(sandbox / "other.json")
+    invoke(*command, input="")
 
 
 @pytest.mark.parametrize("path, expected", [

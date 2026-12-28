@@ -161,6 +161,15 @@ class TestLogDecision:
         assert log_data[-1]["prompt"] == "Test prompt 104"
 
 
+    def test_keeps_a_damaged_log(self, temp_tracker, sample_results):
+        """Should start a new log and keep the damaged one."""
+        temp_tracker.decision_log_file.write_text('[{"prompt": "Old"')
+        temp_tracker.log_decision("New", sample_results, [])
+
+        assert json.loads(temp_tracker.decision_log_file.read_text())[0]["prompt"] == "New"
+        assert "Old" in (temp_tracker.log_dir / "decision_log.damaged").read_text()
+
+
 class TestExtractResultsSummary:
     """_extract_results_summary() — extracting summary from results."""
 

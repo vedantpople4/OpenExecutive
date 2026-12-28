@@ -71,6 +71,11 @@ class TestLoadDecision:
         assert rec["prompt"] == "Should we hire more engineers?"
         assert "results" in rec and "action_items" in rec
 
+    def test_load_by_relative_path(self, decision_dir, monkeypatch):
+        monkeypatch.chdir(decision_dir.parent)
+        path = f"{decision_dir.name}/decision_20260731_100000.json"
+        assert load_decision(path)["timestamp"] == "20260731_100000"
+
     def test_load_by_timestamp(self, decision_dir):
         rec = load_decision("20260701_100000", log_dir=str(decision_dir))
         assert rec["timestamp"] == "20260701_100000"

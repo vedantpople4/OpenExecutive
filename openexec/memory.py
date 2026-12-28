@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
-from openexec.utils import _id_from_name
+from openexec.utils import _id_from_name, store_lock, write_json
 
 
 class MemorySystem:
@@ -39,8 +39,7 @@ class MemorySystem:
     def _save_index(self) -> None:
         """Save memory index to disk."""
         self.index["last_updated"] = datetime.now().isoformat()
-        with open(self.index_path, 'w') as f:
-            json.dump(self.index, f, indent=2)
+        write_json(self.index_path, self.index)
 
     def _generate_id(self, prompt: str) -> str:
         """Generate a unique ID for a conversation based on prompt hash."""
@@ -70,6 +69,8 @@ class MemorySystem:
 
         # Extract agent summaries
         for agent_name, report in results.get('agent_reports', {}).items():
+            if report.get('is_fallback'):
+                continue  # Placeholder text: `discuss` must not give it to the model as a fact
             conversation_data["agent_summaries"][agent_name] = {
                 "title": report.get('title', ''),
                 "alignment_score": report.get('alignment_score', 0),
@@ -78,20 +79,20 @@ class MemorySystem:
             }
 
         # Save conversation
-        conv_path = self.memory_dir / "conversations" / f"{conv_id}.json"
-        with open(conv_path, 'w') as f:
-            json.dump(conversation_data, f, indent=2)
+        write_json(self.memory_dir / "conversations" / f"{conv_id}.json", conversation_data)
 
         # Update index — replace an existing row for the same id, don't append
         prompt_trunc = prompt[:100] + "..." if len(prompt) > 100 else prompt
         entry = {"id": conv_id, "timestamp": timestamp, "prompt": prompt_trunc}
-        idx = next((i for i, e in enumerate(self.index["conversations"]) if e.get("id") == conv_id), None)
-        if idx is not None:
-            self.index["conversations"][idx] = entry
-        else:
-            self.index["conversations"].append(entry)
+        with store_lock(self.index_path):
+            self.index = self._load_index()
+            idx = next((i for i, e in enumerate(self.index["conversations"]) if e.get("id") == conv_id), None)
+            if idx is not None:
+                self.index["conversations"][idx] = entry
+            else:
+                self.index["conversations"].append(entry)
 
-        self._save_index()
+            self._save_index()
         return conv_id
 
     def get_conversation(self, conv_id: str) -> Optional[Dict[str, Any]]:

@@ -17,6 +17,7 @@ def load_decision(ref: Any, log_dir: str = "decisions") -> Dict[str, Any]:
     ``ref`` is accepted in three forms:
       - a filesystem path (existing ``decision_*.json`` file)
       - a timestamp string like ``20260731_175932`` or its ``decision_...`` name
+        (``20260731_175932_2`` is the second run that finished in that second)
       - an integer index into ``decision_log.json`` (1 = most recent)
 
     Returns the stored record dict (``{timestamp, prompt, results, action_items}``).
@@ -34,7 +35,9 @@ def load_decision(ref: Any, log_dir: str = "decisions") -> Dict[str, Any]:
     path = Path(ref)
     if not path.is_absolute():
         candidates = [Path(log_dir) / path, Path(log_dir) / f"decision_{path.name}.json"]
-        path = next((c for c in candidates if c.exists()), None)
+        if path.match("decision_*.json"):  # Not each file of the current folder.
+            candidates.append(path)
+        path = next((c for c in candidates if c.is_file()), None)
     if path is None or not path.exists():
         # bare timestamp: refresh prefix match
         matches = sorted(Path(log_dir).glob(f"decision_{ref}*.json"))

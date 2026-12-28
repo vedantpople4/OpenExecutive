@@ -4,6 +4,7 @@
 import sys
 import json
 import copy
+import os
 import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import OpenExec modules
 from openexec.agents import register_default_agents, registry, DEFAULT_AGENTS
+from openexec.ai.client import resolve_settings_path
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 from openexec.main import write_report
@@ -169,6 +171,68 @@ def require_output_dir(path: str) -> None:
         raise typer.Exit(1)
 
 
+def refuse_html_report_name(path: str) -> None:
+    """Exit if the HTML report would replace the Markdown report."""
+    # lower(): x.HTML and x.html are the same file on macOS and Windows.
+    if Path(path).suffix.lower() == ".html":
+        console.print(f"ERROR: The Markdown report and the HTML report cannot both use the name {path}")
+        console.print(f"Use -o {Path(path).with_suffix('.md')}. "
+                      f"The HTML report then goes to {Path(path).with_suffix('.html')}.")
+        raise typer.Exit(1)
+
+
+def require_settings() -> None:
+    """Exit with a clear message if the settings file that the engine reads does not exist."""
+    settings_path = resolve_settings_path()
+    if settings_path.exists():
+        return
+    console.print(f"ERROR: {settings_path} not found")
+    if os.environ.get("OPENEXEC_SETTINGS_PATH"):
+        # 'openexec setup' writes ./settings.json, which the engine does not read in this case.
+        console.print("OPENEXEC_SETTINGS_PATH sets this path. Correct the variable or create the file.")
+    else:
+        console.print("\nNext step: Run 'openexec setup' to create configuration.")
+        console.print("Or copy the template and edit it:")
+        console.print("  cp settings.example.json settings.json")
+        console.print(SEPARATOR)
+        console.print('''{
+  "ai": {
+    "base_url": "http://localhost:11434/v1",
+    "model": "llama3",
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "provider": "openai_compatible"
+  }
+}''')
+        console.print(SEPARATOR)
+    raise typer.Exit(1)
+
+
+def find_decision(ref: str) -> Dict[str, Any]:
+    """Return the decision for a memory ID, or for a reference that 'review' accepts."""
+    conv = memory_system.get_conversation(ref)
+    if conv:
+        return conv
+    try:
+        rec = load_decision(ref)
+    except OSError:
+        console.print(f"ERROR: Decision not found: {ref}")
+        console.print("Use an index or timestamp from the decision log, or an ID from 'openexec search <text> --memory'.")
+        raise typer.Exit(1)
+    # Memory keeps only the last run of each prompt, so use the record itself.
+    results, stamp = rec["results"], rec["timestamp"]
+    return {
+        "id": stamp,
+        "timestamp": f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}",
+        "prompt": rec["prompt"],
+        "executive_summary": results.get("executive_summary", ""),
+        "overall_risk_assessment": results.get("overall_risk_assessment", []),
+        # As in memory: no placeholder text.
+        "agent_summaries": {name: report for name, report in results.get("agent_reports", {}).items()
+                            if not report.get("is_fallback")},
+    }
+
+
 def parse_active_agents(agents: Optional[str]) -> List[str]:
     """Parse and validate the --agents flag, returning the agent name list.
 
@@ -188,6 +252,30 @@ def parse_active_agents(agents: Optional[str]) -> List[str]:
         console.print(f"Valid agents: {', '.join(sorted(valid_agents))}")
         raise typer.Exit(1)
     return requested
+
+
+MODEL_HELP = ("Next step: Make sure that the model server is running. Then check base_url, "
+              "model and api_key in the AI settings.")
+
+
+def require_model_reports(results: Dict[str, Any], state: SimulationState) -> None:
+    """Exit if the model did not write any report, because then there is no decision.
+
+    Nothing is saved: the text is only placeholders, and it would replace the
+    report and the memory of an earlier good run.
+    """
+    reports = list(results.get("agent_reports", {}).values())
+    for round_reports in results.get("deliberation_rounds", {}).values():
+        reports.extend(round_reports.values())
+    if not reports or not all(report.get("is_fallback") for report in reports):
+        return
+
+    causes = [report.reasoning.get("failure_cause") for report in state.agent_outputs.values()]
+    console.print("\nERROR: The model did not write any report, so there is no decision.")
+    console.print(f"Cause: {next(filter(None, causes), 'Unknown. Read the messages above.')}")
+    console.print(MODEL_HELP)
+    console.print("OpenExec did not save a report, a decision or a memory for this run.")
+    raise typer.Exit(1)
 
 
 # ==============================
@@ -377,6 +465,13 @@ def _run_simulation(
         console.print("ERROR: Prompt was empty after sanitization")
         raise typer.Exit(1)
 
+    for option, example, items in (("--assume", "growth=5%", assume), ("--weight", "cfo=0.5", weight)):
+        for item in items or []:
+            key, equals, _ = item.partition("=")
+            if not equals or not key.strip():
+                console.print(f"ERROR: Invalid {option} value: {item!r}. Use key=value, for example {option} {example}")
+                raise typer.Exit(1)
+
     if dry_run:
         # No settings.json, output dir, or state/orchestrator setup needed --
         # this is pure arithmetic over which agents/modes were requested.
@@ -389,10 +484,10 @@ def _run_simulation(
         console.print(f"Teams: {teams}  |  Research: {research}")
         console.print(f"\nEstimated LLM calls: {min_calls}-{max_calls}")
         console.print(
-            f"({max_calls} is a hard ceiling -- every scheduled agent speaks "
-            f"at most once per round. {min_calls} is a typical floor assuming "
-            "normal early convergence; per-round content-based pruning can "
-            "occasionally push the real count even lower, never higher.)"
+            f"({max_calls} is the maximum only if each call gives a reply that "
+            "OpenExec can use. Retries after a failed call or a bad reply add more "
+            f"calls. {min_calls} is typical when the board agrees early, and a run "
+            "can use fewer.)"
         )
 
         # Cost + ETA come from config (estimate block), not hardcoded
@@ -468,26 +563,11 @@ def _run_simulation(
     print_section("OpenExec Simulation", f"Decision: {prompt}")
 
     # Validate settings
-    settings_path = Path("settings.json")
-    if not settings_path.exists():
-        console.print("ERROR: settings.json not found")
-        console.print("\nNext step: Run 'openexec setup' to create configuration.")
-        console.print("Or copy the template and edit it:")
-        console.print("  cp settings.example.json settings.json")
-        console.print(SEPARATOR)
-        console.print('''{
-  "ai": {
-    "base_url": "http://localhost:11434/v1",
-    "model": "llama3",
-    "temperature": 0.7,
-    "max_tokens": 4096,
-    "provider": "openai_compatible"
-  }
-}''')
-        console.print(SEPARATOR)
-        raise typer.Exit(1)
+    require_settings()
 
     require_output_dir(output)
+    if html:
+        refuse_html_report_name(output)
     if summary:
         require_output_dir(summary)
 
@@ -513,33 +593,31 @@ def _run_simulation(
     # Parse assumptions
     if assume:
         for item in assume:
-            if "=" in item:
-                key, value = item.split("=", 1)
-                state.assumptions[key.strip()] = value.strip()
-                console.print(f"=> Assumption: {key.strip()} = {value.strip()}")
+            key, value = item.split("=", 1)
+            state.assumptions[key.strip()] = value.strip()
+            console.print(f"=> Assumption: {key.strip()} = {value.strip()}")
         console.print("=> Counterfactual mode enabled")
 
     # Parse agent weights for multi-objective optimization
     VALID_AGENTS = {"ceo", "cfo", "cto", "cmo"}
     if weight:
         for item in weight:
-            if "=" in item:
-                key, value = item.split("=", 1)
-                agent = key.strip().lower()
-                if agent not in VALID_AGENTS:
-                    console.print(f"ERROR: Invalid agent name '{agent}'. Valid agents: {', '.join(sorted(VALID_AGENTS))}")
+            key, value = item.split("=", 1)
+            agent = key.strip().lower()
+            if agent not in VALID_AGENTS:
+                console.print(f"ERROR: Invalid agent name '{agent}'. Valid agents: {', '.join(sorted(VALID_AGENTS))}")
+                sys.exit(1)
+            try:
+                weight_val = float(value.strip())
+                if 0.0 <= weight_val <= 1.0:
+                    state.agent_weights[agent] = weight_val
+                    console.print(f"=> Weight: {agent} = {weight_val}")
+                else:
+                    console.print(f"ERROR: Weight must be between 0.0 and 1.0: {item}")
                     sys.exit(1)
-                try:
-                    weight_val = float(value.strip())
-                    if 0.0 <= weight_val <= 1.0:
-                        state.agent_weights[agent] = weight_val
-                        console.print(f"=> Weight: {agent} = {weight_val}")
-                    else:
-                        console.print(f"ERROR: Weight must be between 0.0 and 1.0: {item}")
-                        sys.exit(1)
-                except ValueError:
-                    console.print(f"ERROR: Invalid weight value: {item}")
-                    sys.exit(1)
+            except ValueError:
+                console.print(f"ERROR: Invalid weight value: {item}")
+                sys.exit(1)
         console.print("=> Multi-objective optimization enabled")
 
     # Close the feedback loop: when the user gave no explicit weights, derive
@@ -617,6 +695,7 @@ def _run_simulation(
 
     try:
         final_results = orchestrator.run()
+        require_model_reports(final_results, state)
 
         # Priority 3: Store conversation
         memory_storage = cfg.get("memory", {}).get("enabled", True) and not no_memory
@@ -665,6 +744,8 @@ def _run_simulation(
             console.print("Tip: add --research (web+KB grounding) or --teams "
                           "(sub-agent deliberation) for deeper analysis.")
 
+    except typer.Exit:
+        raise
     except Exception as e:
         console.print(f"\nERROR: Simulation failed: {e}")
         import traceback
@@ -696,9 +777,6 @@ def setup(
             "temperature": 0.7,
             "max_tokens": 4096,
             "timeout": 120
-        },
-        "agents": {
-            "enabled": ["ceo", "cfo", "cto", "cmo"],
         }
     }
 
@@ -730,13 +808,6 @@ def setup(
         if tokens.strip():
             settings["ai"]["max_tokens"] = int(tokens)
 
-        console.print("\n=== Agent Settings ===")
-        console.print(f"Enabled Agents (default: {', '.join(defaults['agents']['enabled'])}):")
-        agents = console.input()
-        if agents.strip():
-            settings["agents"] = defaults["agents"].copy()
-            settings["agents"]["enabled"] = [a.strip().lower() for a in agents.split(",")]
-
     # Save settings.json
     settings_path = Path("settings.json")
     with open(settings_path, "w") as f:
@@ -754,7 +825,7 @@ def setup(
 def discuss(
     decision_id: Optional[str] = typer.Argument(
         None,
-        help="Decision ID to discuss (default: most recent)"
+        help="Memory ID, timestamp, or 1-based index of the decision (default: most recent)"
     )
 ):
     """
@@ -764,10 +835,7 @@ def discuss(
     stored context (prompt, agent recommendations, risks).
     """
     if decision_id:
-        conv = memory_system.get_conversation(decision_id)
-        if not conv:
-            console.print(f"ERROR: Decision not found: {decision_id}")
-            raise typer.Exit(1)
+        conv = find_decision(decision_id)
     else:
         history = memory_system.get_conversation_history(limit=1)
         if not history:
@@ -775,10 +843,7 @@ def discuss(
             raise typer.Exit(1)
         conv = memory_system.get_conversation(history[0]["id"])
 
-    if not Path("settings.json").exists():
-        console.print("ERROR: settings.json not found")
-        console.print("Run 'openexec setup' or 'cp settings.example.json settings.json' first.")
-        raise typer.Exit(1)
+    require_settings()
 
     print_section(
         f"Discussing decision {conv['id']} ({conv['timestamp'][:10]})",
@@ -812,6 +877,7 @@ def discuss(
     client = AIClient()
 
     console.print("\nAsk a question about this decision, or type 'exit' to quit.\n")
+    failed = answered = False
     while True:
         try:
             question = console.input("You: ")
@@ -825,8 +891,15 @@ def discuss(
             answer = client.complete(question, system_prompt=system_prompt)
         except Exception as e:
             console.print(f"ERROR: {e}")
+            failed = True
             continue
+        answered = True
         console.print(f"Assistant: {answer}\n")
+
+    if failed and not answered:
+        console.print("ERROR: The model did not answer any question.")
+        console.print(MODEL_HELP)
+        raise typer.Exit(1)
 
 
 # ==============================
@@ -1022,7 +1095,7 @@ def performance(
 
 @app.command()
 def feedback(
-    decision_id: str = typer.Argument(..., help="Decision ID to provide feedback for"),
+    decision_id: str = typer.Argument(..., help="Memory ID, timestamp, or 1-based index of the decision"),
     agent: Optional[str] = typer.Option(None, "-a", "--agent", help="Agent to rate"),
     rating: Optional[int] = typer.Option(None, "-r", "--rating", help="Rating 1-5"),
     outcome: Optional[str] = typer.Option(None, "-o", "--outcome", help="What happened?")
@@ -1033,6 +1106,8 @@ def feedback(
     Pass --agent, --rating and --outcome to record a single rating directly.
     Omit --agent to walk through every agent's recommendations interactively.
     """
+    conv = find_decision(decision_id)
+
     if agent:
         if rating is None or not outcome:
             console.print("ERROR: Both --rating and --outcome required when using --agent")
@@ -1041,7 +1116,7 @@ def feedback(
             console.print("ERROR: --rating must be between 1 and 5")
             raise typer.Exit(1)
         feedback_id = feedback_system.record_feedback(
-            decision_id=decision_id,
+            decision_id=conv["id"],
             agent=agent,
             recommendation="(not captured -- pass --agent without a stored decision context)",
             rating=rating,
@@ -1051,11 +1126,6 @@ def feedback(
         return
 
     # Interactive mode: walk through each agent's stored recommendations
-    conv = memory_system.get_conversation(decision_id)
-    if not conv:
-        console.print(f"ERROR: Decision not found: {decision_id}")
-        raise typer.Exit(1)
-
     agent_summaries = conv.get("agent_summaries", {})
     if not agent_summaries:
         console.print("No agent recommendations stored for this decision.")
@@ -1090,7 +1160,7 @@ def feedback(
             continue
 
         feedback_id = feedback_system.record_feedback(
-            decision_id=decision_id,
+            decision_id=conv["id"],
             agent=agent_name,
             recommendation=" | ".join(recs) if recs else "(no recommendations recorded)",
             rating=rating_val,
@@ -1469,6 +1539,8 @@ def demo(
 
     md_path = output or "demo_board_report.md"
     require_output_dir(md_path)
+    if html_out:
+        refuse_html_report_name(md_path)
 
     print_section("Demo Simulation (canned data, no LLM)",
                   "Decision: Should we build an internal platform or integrate with a partner?")
@@ -1552,11 +1624,18 @@ def batch(
 
     console.print(f"Running {len(prompts)} simulations")
 
+    failed = []
     for i, prompt in enumerate(prompts, 1):
         console.print(f"\nSimulation {i}/{len(prompts)}")
         console.print(f"Prompt: {prompt}\n")
-        _run_simulation(prompt=prompt, output=f"batch_{i}_{Path(prompt).stem[:20]}.md")
+        try:
+            _run_simulation(prompt=prompt, output=f"batch_{i}_{Path(prompt).stem[:20]}.md")
+        except typer.Exit:
+            failed.append(str(i))
 
+    if failed:
+        console.print(f"\nERROR: {len(failed)} of {len(prompts)} simulations failed: {', '.join(failed)}")
+        raise typer.Exit(1)
     console.print(f"\n-> Batch complete: {len(prompts)} simulations")
 
 

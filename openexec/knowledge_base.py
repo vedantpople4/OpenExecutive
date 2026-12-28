@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
-from openexec.utils import _id_from_name
+from openexec.utils import _id_from_name, store_lock, write_json
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+")
 
@@ -65,8 +65,7 @@ class KnowledgeBase:
     def _save_index(self) -> None:
         """Save knowledge base index to disk."""
         self.index["last_updated"] = datetime.now().isoformat()
-        with open(self.index_path, 'w') as f:
-            json.dump(self.index, f, indent=2)
+        write_json(self.index_path, self.index)
 
     def _generate_doc_id(self, filename: str) -> str:
         """Generate a stable unique ID for a document from its filename."""
@@ -173,7 +172,9 @@ class KnowledgeBase:
             "chunks": chunks
         }
 
-        self._upsert_doc(doc_metadata, chunk_data)
+        with store_lock(self.index_path):
+            self.index = self._load_index()
+            self._upsert_doc(doc_metadata, chunk_data)
 
         return doc_id
 

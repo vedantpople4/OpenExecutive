@@ -1,7 +1,36 @@
 import hashlib
+import json
+import os
 import re
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from typing import Any
+
+try:
+    import fcntl
+except ImportError:  # Windows
+    fcntl = None
+
+
+@contextmanager
+def store_lock(path):
+    """Let only one process at a time read, change and write the file `path`.
+
+    Load the file again after you get the lock: another process can have changed it.
+    """
+    # ponytail: no lock on Windows, add msvcrt.locking if OpenExec must run there.
+    with open(f"{path}.lock", "w") as lock:
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def write_json(path, data) -> None:
+    """Replace `path` in one step, so that no reader sees an incomplete file."""
+    temp_path = f"{path}.{os.getpid()}.tmp"
+    with open(temp_path, 'w') as f:
+        json.dump(data, f, indent=2)
+    os.replace(temp_path, path)
 
 
 def _id_from_name(name: str) -> str:
