@@ -13,7 +13,7 @@ export const primaryDecisionDetail: DecisionDetail = {
   agent_reports: {
     ceo: makeReport({
       title: 'Strategic framing',
-      summary: 'This is a build-vs-buy-vs-augment call, not a headcount call — decide what our moat is first.',
+      summary: 'This is a build-vs-buy-vs-augment call, not a headcount call. Decide what our moat is first.',
       key_findings: ['Our differentiation is product velocity, not raw headcount.'],
       recommendations: ['Frame this as an augmentation decision, not a replacement decision.'],
       risks: ['Over-indexing on AI agents before proving reliability on our own codebase.'],
@@ -33,25 +33,25 @@ export const primaryDecisionDetail: DecisionDetail = {
       title: 'Technical feasibility',
       summary: 'Repeatable backlog work (test coverage, migrations, small bug fixes) is a good pilot fit; core architecture work is not.',
       key_findings: ['~30% of the current backlog is well-scoped enough for agent execution.'],
-      recommendations: ['Pilot on test coverage and dependency upgrades first — low blast radius.'],
+      recommendations: ['Pilot on test coverage and dependency upgrades first: low blast radius.'],
       risks: ['Agent-authored code without strong review gates can quietly erode code quality.'],
       alignment_score: 0.79,
       verdict: 'Feasible for a bounded pilot; not a substitute for senior engineering judgment yet.',
     }),
     cmo: makeReport({
       title: 'Market read',
-      summary: 'Customers care about ship speed and reliability, not how the code got written — this is an internal efficiency question.',
+      summary: 'Customers care about ship speed and reliability, not how the code got written. This is an internal efficiency question.',
       key_findings: ['No competitive signal either way from customers surveyed this quarter.'],
       recommendations: ['No external messaging needed until the pilot produces a result worth sharing.'],
       risks: ['Overselling "AI-built" features externally before reliability is proven could backfire.'],
       alignment_score: 0.75,
-      verdict: 'Neutral — this is an internal execution decision, not a market one.',
+      verdict: 'Neutral: this is an internal execution decision, not a market one.',
     }),
   },
   deliberation_rounds: {
     1: {
       ceo: makeReport({
-        title: 'Round 1 — framing challenges',
+        title: 'Round 1: framing challenges',
         summary: 'CFO: show me the pilot cost cap. CTO: show me what backlog is actually safe to hand to agents.',
         round_number: 1,
         alignment_score: 0.85,
@@ -62,7 +62,7 @@ export const primaryDecisionDetail: DecisionDetail = {
     },
     2: {
       cfo: makeReport({
-        title: 'Round 2 — financial response',
+        title: 'Round 2: financial response',
         summary: 'Capping pilot spend at $25k/quarter keeps this well under CFO discretionary authority.',
         round_number: 2,
         alignment_score: 0.83,
@@ -70,7 +70,7 @@ export const primaryDecisionDetail: DecisionDetail = {
         required_changes: ['Add an explicit kill criterion: pilot ends if defect rate rises above baseline.'],
       }),
       cto: makeReport({
-        title: 'Round 2 — technical response',
+        title: 'Round 2: technical response',
         summary: 'Test coverage and dependency upgrades are the safest pilot lanes; core service logic stays off-limits.',
         round_number: 2,
         alignment_score: 0.81,
@@ -80,7 +80,7 @@ export const primaryDecisionDetail: DecisionDetail = {
     },
     3: {
       cmo: makeReport({
-        title: 'Round 3 — market response',
+        title: 'Round 3: market response',
         summary: 'No external communication needed during the pilot; revisit messaging only if results are strong enough to be a differentiator.',
         round_number: 3,
         alignment_score: 0.77,
@@ -89,29 +89,29 @@ export const primaryDecisionDetail: DecisionDetail = {
     },
     4: {
       cfo: makeReport({
-        title: 'Round 4 — revised position',
+        title: 'Round 4: revised position',
         summary: 'Agree to extend the pilot window to 6 weeks if CTO needs it, spend cap unchanged.',
         round_number: 4,
         alignment_score: 0.85,
         revised_recommendations: ['Extend pilot window to 6 weeks, keep the $25k cap.'],
       }),
       cto: makeReport({
-        title: 'Round 4 — revised position',
+        title: 'Round 4: revised position',
         summary: 'A 6-week window is enough to get a real defect-rate signal on the chosen backlog lanes.',
         round_number: 4,
         alignment_score: 0.84,
         agreements: ['6-week pilot window with a defect-rate kill criterion.'],
       }),
       cmo: makeReport({
-        title: 'Round 4 — revised position',
-        summary: 'No change — still neutral, still recommending no external messaging during the pilot.',
+        title: 'Round 4: revised position',
+        summary: 'No change: still neutral, still recommending no external messaging during the pilot.',
         round_number: 4,
         alignment_score: 0.78,
       }),
     },
     5: {
       ceo: makeReport({
-        title: 'Round 5 — board synthesis',
+        title: 'Round 5: board synthesis',
         summary: 'Board converges on a bounded, 6-week AI-agent pilot on low-risk backlog work, funded instead of an immediate second hire.',
         round_number: 5,
         alignment_score: 0.86,
@@ -171,7 +171,7 @@ export const primaryDecisionDetail: DecisionDetail = {
 export const followUpDecisionDetail: DecisionDetail = {
   runId: 'run-20260817-093000',
   timestamp: '2026-08-17T09:30:00.000Z',
-  prompt: 'The AI-agent pilot from two weeks ago is showing a 40% throughput gain with no defect-rate increase — should we expand it?',
+  prompt: 'The AI-agent pilot from two weeks ago is showing a 40% throughput gain with no defect-rate increase. Should we expand it?',
   decision_point: 'Decision required for: expand the AI-agent pilot given early positive results?',
   parentRunId: primaryDecisionDetail.runId,
   executive_summary:
