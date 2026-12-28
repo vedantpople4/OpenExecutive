@@ -177,7 +177,7 @@ class OllamaProvider:
         broken_text: str,
         system_prompt: str | None = None,
     ) -> str:
-        user_prompt = _CORRECTION_USER.format(broken_text=broken_text[:1500])
+        user_prompt = _CORRECTION_USER.format(broken_text=broken_text)
 
         messages = [{"role": "user", "content": user_prompt}]
         if system_prompt:

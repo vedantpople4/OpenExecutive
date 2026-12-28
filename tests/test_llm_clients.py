@@ -102,7 +102,6 @@ def test_max_attempts_counts_the_first_call(llm, post):
     assert post.call_count == 3
 
 
-@pytest.mark.xfail(strict=True, reason="the correction request holds only 1,500 characters")
 def test_correction_request_holds_the_full_reply(llm, post):
     broken = '{"a": "' + "x" * 5000 + '" "end": 1}'
     post.side_effect = [reply(broken), reply('{"end": 1}')]

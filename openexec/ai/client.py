@@ -118,7 +118,7 @@ class AIClient:
     ) -> str:
         import requests
 
-        user_prompt = _CORRECTION_USER.format(broken_text=broken_text[:1500])
+        user_prompt = _CORRECTION_USER.format(broken_text=broken_text)
 
         messages = [{"role": "user", "content": user_prompt}]
         if system_prompt:
