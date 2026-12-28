@@ -59,46 +59,6 @@ class TestCLIEntryPoints:
             assert exc_info.value.code == 0
 
 
-class TestCLIRunCommand:
-    """Test the run command functionality."""
-
-    @pytest.fixture
-    def temp_dir(self):
-        """Create a temporary directory for testing."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            yield Path(tmpdir)
-
-    def test_run_command_creates_output_file(self, temp_dir):
-        """Test that run command creates output markdown file."""
-        # Patch before importing main to ensure it patches the imported function
-        with patch('openexec.main.write_report') as mock_write:
-            def side_effect(results, output_path):
-                with open(output_path, 'w') as f:
-                    f.write("# Mock Report\n\n")
-            mock_write.side_effect = side_effect
-
-            # Test by calling main directly with mocked arguments
-            import sys
-            sys.argv = ['openexec', 'run', 'Test question?', '-o', str(temp_dir / 'output.md')]
-
-            try:
-                main()
-            except SystemExit:
-                pass  # Expected - CLI exits cleanly (both click.Exit and sys.exit raise this)
-
-            assert (temp_dir / 'output.md').exists()
-
-    def test_run_command_loads_data_files(self, temp_dir):
-        """Test that run command loads data files from data directory."""
-        # Create sample data file in temp dir
-        data_file = temp_dir / 'test_data.md'
-        data_file.write_text("# Test Data\n\nThis is test content.")
-
-        with patch('sys.argv', ['openexec', 'run', 'Test?']):
-            # This would test data loading if run in project root
-            pass
-
-
 class TestCLIRunner:
     """Test CLI runner integration."""
 
@@ -264,63 +224,6 @@ class TestCLICommandDocumentation:
         content = readme_path.read_text()
 
         assert 'openexec run' in content or 'openexec --help' in content
-
-
-class TestCLIWeightValidation:
-    """Test --weight flag validation in run command."""
-
-    def test_invalid_agent_name_exits(self):
-        """Invalid agent name should exit with error."""
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '--weight', 'badagent=0.5']):
-            with pytest.raises(SystemExit) as exc_info:
-                from openexec.cli import main
-                main()
-            assert exc_info.value.code == 1
-
-    def test_non_numeric_weight_exits(self):
-        """Non-numeric weight should exit with error."""
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '--weight', 'cfo=abc']):
-            with pytest.raises(SystemExit) as exc_info:
-                from openexec.cli import main
-                main()
-            assert exc_info.value.code == 1
-
-    def test_out_of_range_weight_exits(self):
-        """Weight > 1.0 should exit with error."""
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '--weight', 'cfo=2.0']):
-            with pytest.raises(SystemExit) as exc_info:
-                from openexec.cli import main
-                main()
-            assert exc_info.value.code == 1
-
-    def test_negative_weight_exits(self):
-        """Negative weight should exit with error."""
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '--weight', 'cfo=-0.5']):
-            with pytest.raises(SystemExit) as exc_info:
-                from openexec.cli import main
-                main()
-            assert exc_info.value.code == 1
-
-
-class TestCLIOutputValidation:
-    """Test output path validation in run command."""
-
-    def test_nonexistent_output_dir_exits(self):
-        """Non-existent output directory should exit before simulation."""
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '-o', '/nonexistent/dir/output.md']):
-            with pytest.raises(SystemExit) as exc_info:
-                from openexec.cli import main
-                main()
-            assert exc_info.value.code == 1
-
-    def test_valid_output_dir_proceeds(self, tmp_path):
-        """Valid output directory should proceed (but may fail later in simulation)."""
-        output_file = tmp_path / "output.md"
-        with patch('sys.argv', ['openexec', 'run', 'Test?', '-o', str(output_file)]):
-            # This should get past the output validation but may fail later
-            # depending on the environment. At minimum it shouldn't fail at the
-            # directory validation step.
-            pass
 
 
 # Run tests

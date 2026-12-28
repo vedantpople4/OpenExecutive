@@ -379,6 +379,18 @@ class TestRun:
     def test_missing_settings(self):
         assert "settings.json not found" in invoke("run", PROMPT, code=1)
 
+    def test_writes_a_marked_report_when_the_model_is_down(self, sandbox, monkeypatch):
+        # The real orchestrator and client run. Nothing listens on port 1, and
+        # without max_retries 0 the client waits 3 seconds for each failed call.
+        (sandbox / "settings.json").write_text(
+            '{"ai": {"base_url": "http://127.0.0.1:1/v1", "max_retries": 0}}')
+        # The registry keeps each agent, and its client, for the whole test session.
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        invoke("run", PROMPT, "-o", "r.md")
+        report = (sandbox / "r.md").read_text()
+        assert "# Executive Board Simulation Report" in report
+        assert "Data Integrity Warning" in report
+
     def test_missing_output_directory(self, simulation):
         assert "Output directory does not exist" in invoke("run", PROMPT, "-o", "no/r.md", code=1)
         assert simulation.states == []
@@ -405,7 +417,7 @@ class TestRun:
 
     @pytest.mark.parametrize("args, message", [
         (["-w", "bad=0.5"], "Invalid agent name"), (["-w", "cfo=x"], "Invalid weight value"),
-        (["-w", "cfo=2"], "between 0.0 and 1.0"),
+        (["-w", "cfo=2"], "between 0.0 and 1.0"), (["-w", "cfo=-0.5"], "between 0.0 and 1.0"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):
