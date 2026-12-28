@@ -61,8 +61,7 @@ def results(summary="Expand carefully.", score=0.8, risks=("Hiring risk",), cons
 
 
 def store_decision(root, timestamp, prompt=PROMPT, task="Open office", **kwargs):
-    """Write a record directly: log_decision names files by the second, so two
-    calls in one test would collide."""
+    """Write a record directly, so that the test selects the timestamp."""
     path = root / "decisions" / f"decision_{timestamp}.json"
     path.write_text(json.dumps({
         "timestamp": timestamp, "prompt": prompt, "results": results(**kwargs),

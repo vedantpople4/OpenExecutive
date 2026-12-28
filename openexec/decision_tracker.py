@@ -7,8 +7,11 @@ made during executive board simulations.
 
 import json
 from datetime import datetime
+from itertools import count
 from pathlib import Path
 from typing import Dict, Any, List
+
+from openexec.utils import store_lock, write_json
 
 
 class DecisionTracker:
@@ -35,8 +38,16 @@ class DecisionTracker:
         Returns:
             Path to the decision log file
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        decision_file = self.log_dir / f"decision_{timestamp}.json"
+        second = datetime.now().strftime("%Y%m%d_%H%M%S")
+        for n in count(1):
+            # Other runs can finish in the same second: 20260731_175932, then 20260731_175932_2.
+            timestamp = second if n == 1 else f"{second}_{n}"
+            decision_file = self.log_dir / f"decision_{timestamp}.json"
+            try:
+                f = open(decision_file, 'x')
+                break
+            except FileExistsError:
+                continue
 
         decision_record = {
             "timestamp": timestamp,
@@ -47,7 +58,7 @@ class DecisionTracker:
         }
 
         # Write detailed decision file
-        with open(decision_file, 'w') as f:
+        with f:
             json.dump({
                 "timestamp": timestamp,
                 "prompt": prompt,
@@ -56,7 +67,8 @@ class DecisionTracker:
             }, f, indent=2)
 
         # Add to decision log
-        self._update_decision_log(decision_record)
+        with store_lock(self.decision_log_file):
+            self._update_decision_log(decision_record)
 
         return str(decision_file)
 
@@ -102,8 +114,9 @@ class DecisionTracker:
             try:
                 with open(self.decision_log_file, 'r') as f:
                     log_data = json.load(f)
-            except (json.JSONDecodeError, FileNotFoundError):
-                log_data = []
+            except json.JSONDecodeError:
+                # Keep the damaged log: it can be the only list of the older decisions.
+                self.decision_log_file.replace(self.decision_log_file.with_suffix(".damaged"))
 
         # Add new decision record
         log_data.append(decision_record)
@@ -113,8 +126,7 @@ class DecisionTracker:
             log_data = log_data[-100:]
 
         # Write updated log
-        with open(self.decision_log_file, 'w') as f:
-            json.dump(log_data, f, indent=2)
+        write_json(self.decision_log_file, log_data)
 
     # Global decision tracker instance
 decision_tracker = DecisionTracker()

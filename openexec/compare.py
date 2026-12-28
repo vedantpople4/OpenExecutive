@@ -17,6 +17,7 @@ def load_decision(ref: Any, log_dir: str = "decisions") -> Dict[str, Any]:
     ``ref`` is accepted in three forms:
       - a filesystem path (existing ``decision_*.json`` file)
       - a timestamp string like ``20260731_175932`` or its ``decision_...`` name
+        (``20260731_175932_2`` is the second run that finished in that second)
       - an integer index into ``decision_log.json`` (1 = most recent)
 
     Returns the stored record dict (``{timestamp, prompt, results, action_items}``).
