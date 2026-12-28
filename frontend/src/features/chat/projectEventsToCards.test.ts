@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { projectEventsToCards } from './projectEventsToCards'
 import { buildMockTimeline } from '../../api/mock/timeline'
-import type { BoardDecision } from '../../api/types'
+import type { BoardDecision, DeliberationEvent } from '../../api/types'
 import type { PhaseCardData } from './chat.types'
 
 const AGENTS = ['ceo', 'cfo', 'cto', 'cmo'] as const
@@ -185,5 +185,19 @@ describe('projectEventsToCards — team analysis phase', () => {
       variant: 'stopped',
       message: 'No board decision was recorded for this run.',
     })
+  })
+
+  it('files a speaking agent under the running round without needing a round number', () => {
+    const base = { timestamp: '', aggregate_id: 'run-1' }
+    const events = [
+      { ...base, event_id: 'e1', type: 'deliberation_started' },
+      { ...base, event_id: 'e2', type: 'deliberation_round_started', round_number: 1 },
+      { ...base, event_id: 'e3', type: 'agent_speaking', agent_name: 'ceo' },
+    ] as DeliberationEvent[]
+
+    const [phase] = projectEventsToCards(events) as PhaseCardData[]
+
+    expect(phase.speaking).toEqual([])
+    expect(phase.rounds[0].speaking).toEqual([{ agentName: 'ceo' }])
   })
 })

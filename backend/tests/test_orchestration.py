@@ -11,13 +11,15 @@ from __future__ import annotations
 import asyncio
 import threading
 import time
+from types import SimpleNamespace
 
-from openexec.events import InceptionCompleted, SynthesisCompleted
+from openexec.ai.live_output import current_listener
+from openexec.events import AgentSpeaking, InceptionCompleted, SynthesisCompleted
 
 from app.repositories import decisions as repo
 from app.repositories import events as events_repo
 from app.db import connection
-from app.services import event_bus, orchestration
+from app.services import event_bus, orchestration, orchestration_events
 from app.services.orchestration_events import BackendEventSink
 from tests.conftest import TEST_USER_ID
 from tests.test_decisions import _submit
@@ -334,3 +336,49 @@ def test_stop_then_late_completion_does_not_resurrect_status(client, monkeypatch
     repo.complete_decision(run_id, _fake_final_results(), [])
 
     assert repo.get_decision(run_id)["status"] == "stopped"
+
+
+# -- live model output --------------------------------------------------------
+
+
+def test_model_output_reaches_subscribers_and_is_never_stored(client, monkeypatch):
+    run_id = "run-output-test"
+    _seed_decision(run_id)
+    clock = iter([10.0, 10.1, 10.2, 11.0, 11.1])
+    monkeypatch.setattr(orchestration_events, "time", SimpleNamespace(monotonic=lambda: next(clock)))
+
+    async def scenario() -> list[dict]:
+        queue = event_bus.subscribe(run_id)
+        sink = BackendEventSink(run_id, asyncio.get_running_loop())
+        sink.append(AgentSpeaking(event_id="e1", aggregate_id=run_id, agent_name="cfo"))
+        sink.publish_output("thinking", "a" * 5000)
+        sink.publish_output("thinking", "ab")  # too soon after the last
+        sink.publish_output("writing", "x")  # a new stage never waits
+        sink.publish_output("writing", "y" * 5000)
+        sink.append(AgentSpeaking(event_id="e2", aggregate_id=run_id, agent_name="ceo"))
+        sink.publish_output("writing", "z")  # nor does a new speaker
+        await asyncio.sleep(0)
+        event_bus.unsubscribe(run_id, queue)
+        return [queue.get_nowait() for _ in range(queue.qsize())]
+
+    output = [e for e in asyncio.run(scenario()) if e["type"] == "agent_output"]
+    assert [(e["agent_name"], e["stage"], e["text"]) for e in output] == [
+        ("cfo", "thinking", "a" * 1500),
+        ("cfo", "writing", "x"),
+        ("cfo", "writing", "y" * 5000),
+        ("ceo", "writing", "z"),
+    ]
+    assert [e["type"] for e in events_repo.list_events(run_id)] == ["agent_speaking"] * 2
+
+
+def test_a_run_watches_the_model_only_while_it_runs(client, monkeypatch):
+    seen = []
+
+    def run(self):
+        seen.append(current_listener())
+        return _fake_final_results()
+
+    monkeypatch.setattr(orchestration.Orchestrator, "run", run)
+    _submit(client, "Should we expand?")
+    assert callable(seen[0])
+    assert current_listener() is None

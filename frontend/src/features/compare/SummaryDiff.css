@@ -1,24 +1,44 @@
 .summary-diff__note {
-  font-size: 0.8rem;
+  font-size: var(--text-small);
   color: var(--warning-color);
   margin: 0 0 0.75rem;
 }
 
 .summary-diff__columns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1.5rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem 1.5rem;
 }
 
-.summary-diff__columns h4 {
-  margin: 0 0 0.3rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+/* Rows shared between the two, so the decisions start level however long the questions are. */
+.summary-diff__columns > div {
+  display: grid;
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+
+.summary-diff__columns h3 {
+  margin: 0;
+  font-size: var(--text-small);
+  font-weight: 400;
   color: var(--dim-color);
 }
 
-.summary-diff__prompt {
+.summary-diff__columns p {
+  margin: 0;
+}
+
+.summary-diff__columns .summary-diff__prompt {
+  margin-bottom: 0.5rem;
   font-weight: 600;
-  margin: 0 0 0.4rem;
+}
+
+@media (max-width: 48rem) {
+  .summary-diff__columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .summary-diff__columns > div + div {
+    margin-top: 1rem;
+  }
 }

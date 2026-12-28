@@ -2,15 +2,18 @@ import { StatTiles } from './StatTiles'
 import { TopRisksList } from './TopRisksList'
 import { AgentAlignmentChart } from './AgentAlignmentChart'
 import { ActivityByMonthChart } from './ActivityByMonthChart'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useRegisterDashboard } from './hooks/useRegisterDashboard'
 import './RegisterDashboardPage.css'
 
 export function RegisterDashboardPage() {
+  useDocumentTitle('Dashboard')
   const { data, isLoading, isError } = useRegisterDashboard()
 
   return (
-    <div className="dashboard-page">
-      <h1>Dashboard</h1>
+    // Focusable because nothing on the page is, and the arrow keys need somewhere to scroll from.
+    <div className="dashboard-page" role="region" aria-labelledby="dashboard-heading" tabIndex={0}>
+      <h1 id="dashboard-heading">Dashboard</h1>
 
       {isLoading && <p>Loading dashboard...</p>}
       {isError && <p>Could not load the dashboard.</p>}

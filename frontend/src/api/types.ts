@@ -154,6 +154,15 @@ export type DeliberationEvent =
   | SynthesisCompletedEvent
   | ErrorOccurredEvent
 
+/** What the speaking agent's model has written so far. Live only: never stored or replayed,
+ * and each one replaces the last, so it is not part of the DeliberationEvent log. */
+export interface AgentOutputMessage {
+  type: 'agent_output'
+  agent_name: string
+  stage: 'thinking' | 'writing'
+  text: string
+}
+
 /** Server-side lifecycle of a run. A 'stopped' run may still carry partial
  * results, so completeness must never be inferred from field presence. */
 export type RunOutcome = 'running' | 'completed' | 'stopped' | 'error'

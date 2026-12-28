@@ -27,7 +27,7 @@ colocated (`Foo.tsx` + `Foo.css`).
 (eager). `/compare` and `/compare/:oldId/:newId` → `ComparePage`, `/dashboard`
 → `RegisterDashboardPage` — both lazy-loaded (`lazyRoutes.tsx`) since they're
 off the critical path. Every app route renders inside `AppShell` (sidebar +
-titlebar + outlet), which persists sidebar-collapsed state to
+top bar + outlet), which persists sidebar-collapsed state to
 `localStorage`, and `AppShell` itself sits inside the `RequireSignedIn`
 gate. `/login` sits outside the shell inside `RequireSignedOut`. A route
 `errorElement` (`RouteError`) replaces a page that throws while keeping the
@@ -60,8 +60,9 @@ email and password sign-in; the frontend never uses Supabase's data client.
   racing refresh cannot mint a new cookie.
 
 **Feature folders** (`src/features/`): `chat` (the deliberation view —
-transcript cards, prompt input, tabs), `sidebar` (agent/team picker, decision
-history with search + pagination), `compare` (diff two decisions), `dashboard`
+document, timeline, prompt input, tabs), `board` (choosing who
+takes part, shown on the new-question page), `sidebar` (decision history with
+search + pagination), `compare` (diff two decisions), `dashboard`
 (register-wide stats and charts). Each owns its components, hooks, and tests;
 nothing reaches across feature folders except through `src/api` and
 `src/stores`.
@@ -102,25 +103,33 @@ the template was scaffolded):
 - **Core deliberation flow**: submit a prompt, stream the board's rounds live
   over SSE, stop a running deliberation, retry one that failed, replay a
   finished/stopped/failed decision from history — all rendered as distinct
-  card types (`AgentSpeakingIndicator`, `RoundCard`, `AgentReportCard`,
-  `BoardDecisionCard`, `ErrorCard`, `EmptyStateMessage`) keyed by agent name
+  card types (`AgentSpeakingIndicator`, `AgentReportCard`,
+  `BoardDecisionCard`, `ErrorCard`) keyed by agent name
   so a stream reconnect can't duplicate or misplace a card.
+- **The document** (`MessageList.tsx`): a run is written from top to bottom
+  while the board works. Once they decide, the decision moves to the top and is
+  marked with a highlighter.
+- **Timeline** (`Timeline.tsx`, logic in `stages.ts`): in the margin beside the
+  document, across the top below 72rem. Live, it shows who is thinking or
+  writing, the elapsed time, and each stage filling as reports arrive.
+  Deliberation length is an estimate (usually five rounds, up to ten), so it
+  stops at 95% until the stage really ends. Afterwards it is the contents list
+  and fills in as you read.
 - **History sidebar**: server-side paginated + searched decision list, badges
   for failed/stopped runs, delete, branch indicator for continued decisions.
 - **Compare**: pick two decisions, see consensus/dissent diffs, per-agent
   score deltas, action-item and risk diffs.
 - **Dashboard**: register-wide stat tiles, an activity-by-month chart, an
   agent-alignment chart, top risks.
-- **Team/agent picker**: toggle specialist "team mode" per CXO, preview an
+- **Board table** (`features/board/BoardTable.tsx`): choose executives, toggle specialist "team mode" per CXO, preview an
   agent's system prompt before running.
 - **Accessibility**: a running deliberation is narrated to screen readers
-  (`af5ee76`), collapsible sections point their toggle at the panel they
+  (`af5ee76`), including the decision itself; the skip link, focus moves after
+  navigation, arrow-key tabs and visible labels are covered by tests; collapsible sections point their toggle at the panel they
   control (`0dd3d62`), `MotionConfig reducedMotion="user"` respects OS
   preference globally (one provider, not a per-component check).
-- **Motion pass** (Aug 2026, same session as the app's beam-border technique
-  the landing page later reused): transcript entrance, crossfaded speaking
-  indicators, staggered report reveals, animated meter/chart fills,
-  animated collapsible expand/collapse.
+- **Motion**: the timeline filling, a pen caret where text is being written, and
+  the highlighter swept across a new decision. All stop under reduced motion.
 - **Deployment artifacts** (`293aa04`): Dockerfile, nginx config, an Oracle
   Cloud ARM runbook (`deploy/README.md`) — nginx serves the built SPA and
   proxies `/api` to FastAPI, Cloudflare does DNS/TLS, Supabase is Postgres.
@@ -129,21 +138,29 @@ the template was scaffolded):
 
 ## Design system
 
-Dark-only, same identity as the landing page (both trace to the same
-Claude-adjacent palette): `--bg-color:#1f1e1d`, `--panel-color:#262624`,
-`--border-color:#3a3937`, `--accent-color:#5a93d4`. One real drift worth
-knowing about: the app's foreground token is `--fg-color:#faf9f5` where the
-landing page uses `--text:#efece6` — close enough to not be visually jarring
-side by side, but not the same value. Worth reconciling if the two ever share
-a component. Geist / Geist Mono, self-hosted via `@fontsource-variable`
-rather than a Google Fonts CDN link — deliberate, so the app doesn't depend
-on outbound network from inside the nginx container.
+Light work surface, deep green sidebar. Tokens live in `src/index.css`; the
+sidebar re-declares the same names for its dark surface (`Sidebar.css`), so
+components need no dark rules of their own. Text pairs meet WCAG AA, and
+`--control-border` meets 3:1 for input edges. `--action-color` (saffron) is
+kept for the button that starts something and the mark on what is in progress.
+
+The question and the report sit on a white sheet (`.paper`) over a pale green
+desk. `--marker` is the highlighter, a lighter companion to the saffron.
+
+Controls use Atkinson Hyperlegible Next, drawn for low-vision readers; the
+document uses Literata, made for long reading. Both are self-hosted via
+`@fontsource-variable` so the app needs no outbound network inside the nginx
+container. Progress uses Base UI (`@base-ui/react`), the unstyled primitives
+shadcn/ui now defaults to; shadcn itself needs Tailwind, which this app does
+not use.
+
+The landing page still has the older dark palette, so the two no longer match.
 
 ## Test & quality state
 
 ```
 tsc -b --noEmit        # clean
-vitest run              # 128 passed, 20 test files
+vitest run              # 198 passed, 30 test files
 oxlint                  # clean
 ```
 
@@ -171,11 +188,8 @@ that's your call:
   browser, but the backend cookie is a signed value with no server-side
   record, so a copy taken earlier stays valid until its 8 hour expiry.
   Server-side session rows would fix this.
-- **Minimal mobile/responsive coverage.** Only 2 of the app's CSS files
-    use `@media` at all (`AgentSpeakingIndicator.css`, `AppShell.css`) — the
-    three-pane sidebar+chat+panel layout hasn't had a responsive pass. The
-    landing page (fully responsive down to 375px) sets a real bar this app
-    hasn't matched yet.
+- **Compare and Dashboard have not been redesigned.** They pick up the new
+  colours and type but keep their old layout and small text.
 - **`render`/CLI-only features have no UI equivalent** — e.g. the CLI's
   `demo` step-by-step narration mode. Not necessarily needed in the app, but
   worth a conscious call rather than an oversight.
@@ -186,6 +200,7 @@ that's your call:
 cd frontend
 npm install
 npm run dev          # http://localhost:5173, mocks unless .env.local points at a real backend
+VITE_API_BASE_URL= VITE_MOCK_DELAY_MS=600 npm run dev   # mock runs at a readable pace
 npm run typecheck
 npm test
 npm run lint

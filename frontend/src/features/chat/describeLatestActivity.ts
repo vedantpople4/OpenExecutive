@@ -1,11 +1,5 @@
+import { speakerName, STAGE_LABELS } from './stages'
 import type { TranscriptCard, PhaseCardData, RoundCardData } from './chat.types'
-
-const PHASE_LABELS: Record<PhaseCardData['phase'], string> = {
-  inception: 'Inception',
-  analysis: 'Analysis',
-  team_analysis: 'Team analysis',
-  deliberation: 'Deliberation',
-}
 
 /**
  * One short sentence describing the newest thing to happen in a run, for the polite live
@@ -30,7 +24,7 @@ export function describeLatestActivity(cards: TranscriptCard[]): string | null {
   const phase = phases.at(-1)
   if (!phase) return null
 
-  const label = PHASE_LABELS[phase.phase]
+  const label = STAGE_LABELS[phase.phase]
   const round = phase.rounds.at(-1)
   const scope: PhaseCardData | RoundCardData = round ?? phase
   const where = round ? `${label}, round ${round.roundNumber}` : label
@@ -38,7 +32,7 @@ export function describeLatestActivity(cards: TranscriptCard[]): string | null {
   // Speaking outranks reports: an agent still working is the most recent event, because the
   // projector drops a speaking entry as soon as that agent's report lands.
   const speaking = scope.speaking.at(-1)
-  if (speaking) return `${where}: ${speaking.agentName.toUpperCase()} is thinking.`
+  if (speaking) return `${where}: ${speakerName(speaking.agentName)} is thinking.`
 
   const report = scope.reports.at(-1)
   if (report) {

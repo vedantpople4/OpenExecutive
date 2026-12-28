@@ -1,16 +1,12 @@
 .history-group__label {
-  margin: 0.6rem 0 0.2rem;
-  font-size: 0.65rem;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
+  margin: 0 0 0.25rem;
   color: var(--dim-color);
-}
-
-.history-group__label:first-child {
-  margin-top: 0;
+  font-size: var(--text-small);
+  font-weight: 400;
 }
 
 .history-group__items {
-  display: flex;
-  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }

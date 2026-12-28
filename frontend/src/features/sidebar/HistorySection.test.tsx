@@ -79,7 +79,7 @@ describe('HistorySection', () => {
       renderSection()
       expect(useDecisionHistoryMock).toHaveBeenLastCalledWith('')
 
-      fireEvent.change(screen.getByRole('searchbox', { name: 'Search decision history' }), {
+      fireEvent.change(screen.getByRole('searchbox', { name: 'Search decisions' }), {
         target: { value: 'berlin' },
       })
       expect(useDecisionHistoryMock).toHaveBeenLastCalledWith('')

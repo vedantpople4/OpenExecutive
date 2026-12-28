@@ -10,6 +10,7 @@ import threading
 from typing import Any
 
 from openexec.agents import DEFAULT_AGENTS, registry
+from openexec.ai.live_output import watch_output
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items
 
@@ -106,7 +107,8 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                 orchestrator.set_event_store(sink)
                 orchestrator.initialize(state)
 
-                final_results: dict[str, Any] = orchestrator.run()
+                with watch_output(sink.publish_output):
+                    final_results: dict[str, Any] = orchestrator.run()
                 action_items = extract_action_items(final_results)
                 if cancel_event.is_set():
                     decisions_repo.save_partial_decision(run_id, final_results, action_items)

@@ -1,11 +1,13 @@
 import { create } from 'zustand'
-import type { CXOName, DeliberationEvent } from '../api/types'
+import type { AgentOutputMessage, CXOName, DeliberationEvent } from '../api/types'
 
 export type RunStatus = 'idle' | 'connecting' | 'streaming' | 'complete' | 'stopped' | 'error'
 
 export interface ActiveRun {
   runId: string
   status: RunStatus
+  /** Set when rejoining a run this page did not submit, e.g. after a refresh. */
+  prompt?: string
   events: DeliberationEvent[]
   abortController: AbortController
 }
@@ -14,6 +16,8 @@ interface RunStoreState {
   selectedAgents: CXOName[]
   teamModeEnabled: boolean
   activeRun: ActiveRun | null
+  /** Outside activeRun so its several updates a second don't rebuild the transcript. */
+  liveOutput: AgentOutputMessage | null
   /** Increments on every explicit resetActiveRun() call, so consumers can distinguish an
    * intentional reset (e.g. "New Decision") from the ordinary null->run transition. */
   resetSignal: number
@@ -21,7 +25,8 @@ interface RunStoreState {
   setSelectedAgents: (agents: CXOName[]) => void
   toggleAgent: (agent: CXOName) => void
   toggleTeamMode: () => void
-  startRun: (runId: string, abortController: AbortController) => void
+  startRun: (runId: string, abortController: AbortController, prompt?: string) => void
+  setLiveOutput: (output: AgentOutputMessage) => void
   appendEvent: (event: DeliberationEvent) => void
   setRunStatus: (status: RunStatus) => void
   resetActiveRun: () => void
@@ -33,6 +38,7 @@ export const useRunStore = create<RunStoreState>((set) => ({
   selectedAgents: DEFAULT_AGENTS,
   teamModeEnabled: false,
   activeRun: null,
+  liveOutput: null,
   resetSignal: 0,
 
   setSelectedAgents: (agents) => set({ selectedAgents: agents }),
@@ -46,10 +52,13 @@ export const useRunStore = create<RunStoreState>((set) => ({
 
   toggleTeamMode: () => set((state) => ({ teamModeEnabled: !state.teamModeEnabled })),
 
-  startRun: (runId, abortController) =>
+  startRun: (runId, abortController, prompt) =>
     set({
-      activeRun: { runId, status: 'connecting', events: [], abortController },
+      activeRun: { runId, status: 'connecting', prompt, events: [], abortController },
+      liveOutput: null,
     }),
+
+  setLiveOutput: (output) => set({ liveOutput: output }),
 
   appendEvent: (event) =>
     set((state) => {
@@ -66,6 +75,8 @@ export const useRunStore = create<RunStoreState>((set) => ({
         return state
       }
       return {
+        // Whatever was being written has now landed, or someone else is speaking.
+        liveOutput: null,
         activeRun: {
           ...state.activeRun,
           events: [...state.activeRun.events, event],
@@ -79,5 +90,5 @@ export const useRunStore = create<RunStoreState>((set) => ({
       return { activeRun: { ...state.activeRun, status } }
     }),
 
-  resetActiveRun: () => set((state) => ({ activeRun: null, resetSignal: state.resetSignal + 1 })),
+  resetActiveRun: () => set((state) => ({ activeRun: null, liveOutput: null, resetSignal: state.resetSignal + 1 })),
 }))

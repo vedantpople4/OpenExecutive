@@ -1,6 +1,8 @@
-import { useEffect, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from '../features/sidebar/Sidebar'
+import { useMediaQuery } from '../lib/useMediaQuery'
+import { TopBar } from './TopBar'
 import './AppShell.css'
 
 const COLLAPSE_KEY = 'openexec.sidebarCollapsed'
@@ -28,19 +30,60 @@ export function AppShell() {
     }
   }, [collapsed])
 
+  const isNarrow = useMediaQuery('(max-width: 56rem)')
+  const drawerRef = useRef<HTMLDialogElement>(null)
+  const mainRef = useRef<HTMLElement>(null)
+  const { key: locationKey, pathname } = useLocation()
+
+  // The key rather than the path: "New decision" from "/" is a navigation to the same path.
+  useEffect(() => {
+    drawerRef.current?.close?.()
+  }, [locationKey])
+
+  // Following a link in the sidebar or top bar puts keyboard and screen reader users at the
+  // start of the new page. Focus already inside the page, such as the composer that has just
+  // submitted, stays where it is.
+  const previousPath = useRef(pathname)
+  useEffect(() => {
+    if (previousPath.current === pathname) return
+    previousPath.current = pathname
+    if (!mainRef.current?.contains(document.activeElement)) mainRef.current?.focus()
+  }, [pathname])
+
   return (
-    <div className={`app-shell${collapsed ? ' app-shell--collapsed' : ''}`}>
-      <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
-      <main className="app-shell__content">
-        {/* Here rather than in ChatHeader so the wordmark is present on Compare
-            and Dashboard too, and survives collapsing the sidebar. */}
-        <div className="app-shell__titlebar">
-          <h1 className="app-shell__title">OpenExec</h1>
-        </div>
-        <div className="app-shell__outlet">
+    <div className={`app-shell${collapsed && !isNarrow ? ' app-shell--collapsed' : ''}`}>
+      <a className="app-shell__skip" href="#main">
+        Skip to main content
+      </a>
+      {isNarrow ? (
+        // A native modal dialog, for its focus trap, Escape to close and focus return.
+        <dialog
+          ref={drawerRef}
+          className="app-shell__drawer"
+          aria-label="Decisions"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) e.currentTarget.close()
+          }}
+        >
+          <Sidebar onClose={() => drawerRef.current?.close()} />
+        </dialog>
+      ) : (
+        <Sidebar collapsed={collapsed} onToggleCollapse={() => setCollapsed((c) => !c)} />
+      )}
+      <div className="app-shell__content">
+        <TopBar
+          menuButton={
+            isNarrow && (
+              <button type="button" className="button" onClick={() => drawerRef.current?.showModal()}>
+                Decisions
+              </button>
+            )
+          }
+        />
+        <main id="main" ref={mainRef} tabIndex={-1} className="app-shell__outlet">
           <Outlet />
-        </div>
-      </main>
+        </main>
+      </div>
     </div>
   )
 }

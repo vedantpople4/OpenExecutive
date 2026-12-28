@@ -1,18 +1,75 @@
 .message-list {
+  /* Keeps visually hidden text inside this scroll area, not adding height to the page. */
+  position: relative;
+  display: grid;
   flex: 1;
+  grid-template-columns: var(--reading-columns);
+  align-items: start;
+  gap: 2.5rem;
   overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-  padding: 1.5rem;
+  padding: 2rem var(--page-inline);
 }
 
-/* flex:1 so these replacement states still fill the column. Without it the
-   composer floats up under a one-line message instead of staying at the
-   bottom of the screen, since these branches return in place of .message-list
-   rather than inside it. */
+/* flex:1 so this replacement state still fills the column and the bar below it stays at the
+   bottom of the screen. */
 .message-list__loading {
   flex: 1;
-  padding: 2rem;
+  margin: 0;
+  padding: 2rem var(--page-inline);
+}
+
+.message-list__waiting {
   color: var(--dim-color);
+}
+
+.message-list .paper {
+  min-height: 100%;
+}
+
+.document-section {
+  margin-top: 2.5rem;
+  scroll-margin-top: 1.5rem;
+}
+
+/* Focused by script from the timeline, never by tabbing. */
+.document-section:focus {
+  outline: none;
+}
+
+.document-section > h2 {
+  margin: 0;
+  font-size: 1.625rem;
+  font-weight: 600;
+}
+
+.message-list .error-card {
+  margin-top: 2rem;
+}
+
+.document-round {
+  margin-top: 2rem;
+}
+
+.document-round > h3 {
+  margin: 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+
+@media (max-width: 72rem) {
+  .message-list {
+    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    padding: 0;
+  }
+
+  .message-list .paper {
+    grid-row: 2;
+  }
+
+  /* Clear of the timeline, which sits across the top here. */
+  .document-section {
+    scroll-margin-top: 6rem;
+  }
 }

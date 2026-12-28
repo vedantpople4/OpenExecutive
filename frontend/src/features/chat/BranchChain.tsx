@@ -17,8 +17,8 @@ export function BranchChain({ parentRunId }: BranchChainProps) {
 
   return (
     <div className="branch-chain">
-      <span>↳ Continued from</span>
-      <Link to={`/chat/${parentRunId}`}>{parent ? truncate(parent.prompt) : parentRunId}</Link>
+      Follows{' '}
+      <Link to={`/chat/${parentRunId}`}>{parent ? truncate(parent.prompt, 90) : 'an earlier decision'}</Link>
     </div>
   )
 }

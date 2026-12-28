@@ -2,6 +2,12 @@ from dataclasses import dataclass, field
 from typing import Any, Optional
 
 
+_BOARD_DECISION_MARKERS = (
+    "consensus_points", "dissent_points", "final_priority_actions", "dissenting_opinions",
+)
+_BOARD_DECISION_FIELDS = (*_BOARD_DECISION_MARKERS, "contingencies", "summary", "status")
+
+
 @dataclass
 class AgentReport:
     """Standard report format for agent insights."""
@@ -39,6 +45,23 @@ class AgentReport:
     # not real analysis. Must stay visible downstream so a stub is never
     # mistaken for a genuine agent position.
     is_fallback: bool = False
+
+    @staticmethod
+    def _extract_board_decision(response: dict[str, Any]) -> Optional[dict[str, Any]]:
+        """The board decision, whether or not the model wrapped it.
+
+        The round-5 prompt asks for a single "board_decision" key, but smaller
+        models often return its fields at the top level. Those fields appear in
+        no other round's schema, so finding one is enough to recognise it.
+        """
+        decision = response.get("board_decision")
+        if isinstance(decision, dict) and decision:
+            return decision
+        if any(response.get(key) for key in _BOARD_DECISION_MARKERS):
+            return {key: response[key] for key in _BOARD_DECISION_FIELDS if key in response}
+        if isinstance(decision, str) and decision.strip():
+            return {"summary": decision}
+        return None
 
     @classmethod
     def from_llm_response(cls, agent_name: str, response: dict[str, Any]) -> "AgentReport":
@@ -83,7 +106,7 @@ class AgentReport:
             challenges_for_cfo=response.get("challenges_for_cfo", []),
             challenges_for_cto=response.get("challenges_for_cto", []),
             challenges_for_cmo=response.get("challenges_for_cmo", []),
-            board_decision=response.get("board_decision"),
+            board_decision=cls._extract_board_decision(response),
         )
 
     def get_role_specific_fields(self) -> dict[str, Any]:

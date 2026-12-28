@@ -255,17 +255,18 @@ class TestTeamEventEmission:
             # 0 files the report under the team phase card, not a round.
             assert report.report_data["round_number"] == 0
 
-    def test_speaking_precedes_each_specialist_report(self):
+    def test_speaking_precedes_each_report(self):
         emitted = self._run_with_events()
-        relevant = [
-            e for e in emitted
-            if e.event_type in (EventType.AGENT_SPEAKING, EventType.SPECIALIST_REPORT_GENERATED)
-        ]
-        # Strictly alternating: speaking then report, per specialist. The
-        # frontend clears the speaking indicator when the report arrives.
+        reports = (EventType.SPECIALIST_REPORT_GENERATED, EventType.AGENT_REPORT_GENERATED)
+        relevant = [e for e in emitted if e.event_type in (EventType.AGENT_SPEAKING, *reports)]
+        members = sum(len(m) for m in TEAM_STRUCTURE.values())
+        assert len(relevant) == 2 * (members + len(TEAM_STRUCTURE))
+        # Strictly alternating: speaking then report, for every specialist and
+        # then their CXO. The frontend clears the speaking indicator when the
+        # report arrives.
         for speaking, report in zip(relevant[::2], relevant[1::2]):
             assert speaking.event_type == EventType.AGENT_SPEAKING
-            assert report.event_type == EventType.SPECIALIST_REPORT_GENERATED
+            assert report.event_type in reports
             assert speaking.agent_name == report.agent_name
 
     def test_every_event_is_json_serializable(self):

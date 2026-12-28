@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { ChatHeader } from './ChatHeader'
 import { ChatPanel } from './ChatPanel'
@@ -8,10 +8,13 @@ import { useChatTab } from './hooks/useChatTab'
 import { projectEventsToCards } from './projectEventsToCards'
 import { projectDecisionDetailToCards } from './projectDecisionDetailToCards'
 import { expireRejectedSession } from '../../queryClient'
+import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useRunStore } from '../../stores/useRunStore'
 import { submitPrompt, stopDecision } from '../../api/endpoints'
 import type { BoardDecisionCardData, ErrorCardData, TranscriptCard } from './chat.types'
 import './ChatPage.css'
+
+const STOPPED_MESSAGE = 'You stopped this deliberation before the board reached a decision.'
 
 /**
  * Handles both `/` (new decision) and `/chat/:runId` (resume/view a run — either the one
@@ -39,6 +42,7 @@ export function ChatPage() {
   const teamModeEnabled = useRunStore((s) => s.teamModeEnabled)
   const activeRun = useRunStore((s) => s.activeRun)
   const startRun = useRunStore((s) => s.startRun)
+  const resetActiveRun = useRunStore((s) => s.resetActiveRun)
 
   const isViewingActiveRun = activeRun !== null && activeRun.runId === routeRunId
   useDeliberationStream(isViewingActiveRun ? routeRunId! : null)
@@ -51,6 +55,15 @@ export function ChatPage() {
     isLoading: isDecisionLoading,
     isError: isDecisionError,
   } = useDecisionDetail(isReplayingPastRun ? routeRunId! : null)
+
+  // A run that is still going is not a past one: after a refresh, or when opened from history,
+  // rejoin its stream. The server replays everything so far, then carries on live.
+  const rejoinPrompt = decisionDetail?.status === 'running' ? decisionDetail.prompt : null
+  useEffect(() => {
+    if (isReplayingPastRun && routeRunId && rejoinPrompt !== null) {
+      startRun(routeRunId, new AbortController(), rejoinPrompt)
+    }
+  }, [isReplayingPastRun, routeRunId, rejoinPrompt, startRun])
 
   // pendingPrompt/liveRunParentId/continuingFrom are sticky across the submit -> startRun ->
   // navigate sequence so nothing flashes away mid-transition (see plan Section 9). They only
@@ -70,7 +83,14 @@ export function ChatPage() {
   }
 
   const cards = useMemo(() => {
-    if (isViewingActiveRun && activeRun) return projectEventsToCards(activeRun.events)
+    if (isViewingActiveRun && activeRun) {
+      const live = projectEventsToCards(activeRun.events)
+      if (activeRun.status !== 'stopped') return live
+      return [
+        ...live,
+        { kind: 'error', id: 'stopped', variant: 'stopped', message: STOPPED_MESSAGE } satisfies ErrorCardData,
+      ]
+    }
     if (isReplayingPastRun && decisionDetail) return projectDecisionDetailToCards(decisionDetail)
     return []
   }, [isViewingActiveRun, activeRun, isReplayingPastRun, decisionDetail])
@@ -85,7 +105,10 @@ export function ChatPage() {
     return [...cards, card]
   }, [cards, submitError])
 
-  const displayPrompt = isReplayingPastRun ? (decisionDetail?.prompt ?? null) : pendingPrompt
+  const displayPrompt = isReplayingPastRun
+    ? (decisionDetail?.prompt ?? null)
+    : ((isViewingActiveRun ? activeRun.prompt : undefined) ?? pendingPrompt)
+  useDocumentTitle(displayPrompt ?? 'New decision')
   const isLoadingReplay = isReplayingPastRun && isDecisionLoading
   const isErrorReplay = isReplayingPastRun && isDecisionError
   const isStreaming =
@@ -154,6 +177,11 @@ export function ChatPage() {
     navigate('/')
   }
 
+  function handleNewDecision() {
+    resetActiveRun()
+    navigate('/')
+  }
+
   function handleCancelContinue() {
     setContinuingFrom(null)
   }
@@ -172,12 +200,14 @@ export function ChatPage() {
         isLoadingReplay={isLoadingReplay}
         isErrorReplay={isErrorReplay}
         isStreaming={isStreaming}
-        submitDisabled={isSubmitting || isReplayingPastRun}
+        isSubmitting={isSubmitting}
+        isPastDecision={isReplayingPastRun}
         continuingFromPrompt={continuingFrom?.prompt}
         tab={tab}
         boardDecisionCard={boardDecisionCard}
         onSubmit={handleSubmit}
         onStop={handleStop}
+        onNewDecision={handleNewDecision}
         onContinueDecision={handleContinueDecision}
         onCancelContinue={handleCancelContinue}
         onRetry={displayPrompt ? handleRetry : undefined}

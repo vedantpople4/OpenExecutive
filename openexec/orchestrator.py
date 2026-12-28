@@ -5,8 +5,7 @@ from openexec.grounding import check_report_grounding
 from openexec.events import (
     Event, SimulationInitialized, InceptionStarted,
     InceptionCompleted, AnalysisStarted, AgentReportGenerated,
-    AnalysisCompleted, DeliberationStarted, DeliberationRoundStarted,
-    DeliberationRoundCompleted, DeliberationCompleted, SynthesisStarted,
+    AnalysisCompleted, DeliberationStarted, DeliberationCompleted, SynthesisStarted,
     SynthesisCompleted, ErrorOccurred, TeamAnalysisStarted, TeamAnalysisCompleted,
     SpecialistReportGenerated, AgentSpeaking
 )
@@ -106,6 +105,11 @@ class Orchestrator:
 
         ceo_report_dict = None
         if "ceo" in (self.state.active_agents or []):
+            self._emit_event(AgentSpeaking(
+                event_id=str(uuid.uuid4()),
+                aggregate_id=self.state.simulation_id,
+                agent_name="ceo"
+            ))
             self._delegate_task(
                 "ceo",
                 state=self.state,
@@ -123,6 +127,16 @@ class Orchestrator:
                         "risks": report.risks,
                         "alignment_score": report.alignment_score,
                     }
+                    self._emit_event(AgentReportGenerated(
+                        event_id=str(uuid.uuid4()),
+                        aggregate_id=self.state.simulation_id,
+                        agent_name="ceo",
+                        report_data={
+                            **ceo_report_dict,
+                            "is_fallback": getattr(report, "is_fallback", False),
+                            "round_number": 0,
+                        }
+                    ))
 
         self._emit_event(InceptionCompleted(
             event_id=str(uuid.uuid4()),
@@ -180,6 +194,7 @@ class Orchestrator:
                         "recommendations": report.recommendations,
                         "risks": report.risks,
                         "alignment_score": report.alignment_score,
+                        "is_fallback": getattr(report, "is_fallback", False),
                     }
                 ))
 
@@ -205,40 +220,17 @@ class Orchestrator:
         ))
 
         print("\n--- Phase 3: DELIBERATION ---")
-        delib = DeliberationOrchestrator(self.state, self.registry, verbose=self.verbose)
+        delib = DeliberationOrchestrator(
+            self.state, self.registry, verbose=self.verbose, emit=self._emit_event
+        )
 
         delib.run_deliberation()
 
-        # Emit a truthful round-started/round-completed pair per round that
-        # actually ran. Rounds pruned by convergence or active_agents never
-        # emitted a "started" event, so the audit trail matches what happened
-        # (round 0 is the Phase-2 blind-report seed, not a real round).
+        # The rounds emitted their own events as they ran. Round 0 is the
+        # Phase-2 blind-report seed, not a real round.
         actual_rounds = sorted(
             r for r in self.state.deliberation_outputs if r != 0
         )
-        for round_num in actual_rounds:
-            self._emit_event(DeliberationRoundStarted(
-                event_id=str(uuid.uuid4()),
-                aggregate_id=self.state.simulation_id,
-                round_number=round_num
-            ))
-
-            round_reports = self.state.deliberation_outputs.get(round_num, {})
-            self._emit_event(DeliberationRoundCompleted(
-                event_id=str(uuid.uuid4()),
-                aggregate_id=self.state.simulation_id,
-                round_number=round_num,
-                reports={
-                    name: {
-                        "title": r.title,
-                        "summary": r.summary,
-                        "key_findings": r.key_findings,
-                        "recommendations": r.recommendations,
-                        "risks": r.risks,
-                    }
-                    for name, r in round_reports.items() if isinstance(r, AgentReport)
-                }
-            ))
 
         self._emit_event(DeliberationCompleted(
             event_id=str(uuid.uuid4()),
@@ -514,12 +506,32 @@ class Orchestrator:
             cxo_agent = self.registry.get(cxo_name)
             if cxo_agent:
                 print(f"  -> {cxo_name.upper()} synthesizing team position...")
+                self._emit_event(AgentSpeaking(
+                    event_id=str(uuid.uuid4()),
+                    aggregate_id=self.state.simulation_id,
+                    agent_name=cxo_name
+                ))
                 if hasattr(cxo_agent, "synthesize_team_position"):
                     synthesized_report = cxo_agent.synthesize_team_position(team_reports, self.state)
                 else:
                     synthesized_report = cxo_agent.analyze(self.state)
 
                 self.state.agent_outputs[cxo_name] = synthesized_report
+                self._emit_event(AgentReportGenerated(
+                    event_id=str(uuid.uuid4()),
+                    aggregate_id=self.state.simulation_id,
+                    agent_name=cxo_name,
+                    report_data={
+                        "title": synthesized_report.title,
+                        "summary": synthesized_report.summary,
+                        "key_findings": synthesized_report.key_findings,
+                        "recommendations": synthesized_report.recommendations,
+                        "risks": synthesized_report.risks,
+                        "alignment_score": synthesized_report.alignment_score,
+                        "is_fallback": synthesized_report.is_fallback,
+                        "round_number": 0,
+                    }
+                ))
 
         # After the loop, so this still fires when cancellation breaks out early.
         self._emit_event(TeamAnalysisCompleted(

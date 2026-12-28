@@ -33,14 +33,14 @@ export function HistorySection() {
   }, [decisions])
 
   return (
-    <section className="sidebar__section sidebar__section--history" aria-label="Decision history">
-      <h2 className="sidebar__heading">History</h2>
+    <section className="sidebar__section sidebar__section--history" aria-labelledby="history-heading">
+      <h2 id="history-heading" className="sidebar__heading">Decisions</h2>
 
-      {isLoading && <p className="sidebar__placeholder">Loading history...</p>}
+      {isLoading && <p className="sidebar__placeholder">Loading decisions…</p>}
 
       {!isLoading && isError && (
         <p className="sidebar__placeholder" role="alert">
-          Couldn't load decision history.
+          Couldn't load your decisions. Reload the page to try again.
         </p>
       )}
 
@@ -51,8 +51,11 @@ export function HistorySection() {
       {!isLoading && !isError && (isSearching || (decisions && decisions.length > 0)) && (
         <>
           <HistorySearchBox value={search} onChange={setSearch} />
+          <p className="sr-only" role="status">
+            {isSearching && decisions && `${decisions.length} matching decisions shown`}
+          </p>
           {!decisions || decisions.length === 0 ? (
-            <p className="sidebar__placeholder">No matches.</p>
+            <p className="sidebar__placeholder">No decisions match "{debouncedSearch.trim()}".</p>
           ) : (
             <div className="history-section__groups">
               {groups.map((group, i) => (
@@ -71,11 +74,11 @@ export function HistorySection() {
             // that's expected, not an error; the button just stays available to try again.
             <button
               type="button"
-              className="history-section__load-more"
+              className="button"
               onClick={() => fetchNextPage()}
               disabled={isFetchingNextPage}
             >
-              {isFetchingNextPage ? 'Loading more...' : 'Load more'}
+              {isFetchingNextPage ? 'Loading more…' : 'Load more'}
             </button>
           )}
         </>

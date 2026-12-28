@@ -6,4 +6,5 @@
      that bar's height. */
   height: 100%;
   min-width: 0;
+  background: var(--panel-raised);
 }

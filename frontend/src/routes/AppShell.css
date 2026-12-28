@@ -1,49 +1,76 @@
 .app-shell {
   display: grid;
-  grid-template-columns: 280px 1fr;
-  height: 100vh;
+  grid-template-columns: 20rem minmax(0, 1fr);
+  height: 100dvh;
   width: 100%;
-  /* Animates the column width, so the chat area widens rather than jumping. */
+  /* Animates the column width, so the page widens rather than jumping. */
   transition: grid-template-columns 160ms ease;
 }
 
-/* Wide enough for the toggle button's hit area and nothing else. Collapsing to
-   0 would leave no way back in without a second control somewhere else. */
+/* Wide enough for its buttons and nothing else. Collapsing to 0 would leave no way back in
+   without a second control somewhere else. */
 .app-shell--collapsed {
-  grid-template-columns: 3.25rem 1fr;
+  grid-template-columns: 4rem minmax(0, 1fr);
+}
+
+.app-shell__skip {
+  position: absolute;
+  top: 0.5rem;
+  left: 0.5rem;
+  z-index: 1;
+  padding: 0.75rem 1rem;
+  background: var(--fg-color);
+  color: var(--bg-color);
+  transform: translateY(-200%);
+}
+
+.app-shell__skip:focus {
+  color: var(--bg-color);
+  transform: none;
 }
 
 .app-shell__content {
+  /* What --page-inline measures (index.css). */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;
-  height: 100vh;
-  /* The outlet below owns the scrolling, so the title bar cannot scroll away. */
+  height: 100dvh;
+  /* The outlet below owns the scrolling, so the top bar cannot scroll away. */
   overflow: hidden;
 }
 
-.app-shell__titlebar {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  padding: 0.8rem 1rem;
-  border-bottom: 1px solid var(--border-color);
-  background: var(--bg-color);
-}
-
-.app-shell__title {
-  margin: 0;
-  font-size: 0.95rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  color: var(--fg-color);
-}
-
 .app-shell__outlet {
+  /* Keeps visually hidden text inside this scroll area, not adding height to the page. */
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+}
+
+/* Focused by script after a navigation, never by tabbing, so there is nothing to show. */
+.app-shell__outlet:focus {
+  outline: none;
+}
+
+.app-shell__drawer {
+  width: min(22rem, calc(100vw - 3rem));
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.app-shell__drawer::backdrop {
+  background: rgb(10 25 21 / 0.6);
+}
+
+@media (max-width: 56rem) {
+  .app-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

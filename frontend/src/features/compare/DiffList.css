@@ -1,19 +1,25 @@
-.diff-list h4 {
-  margin: 0 0 0.4rem;
-  font-size: 0.75rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-  color: var(--dim-color);
+.diff-list h2,
+.diff-list ul,
+.diff-list__empty {
+  margin: 0;
+}
+
+.compare-panel .diff-list h2 {
+  margin-bottom: 0.5rem;
 }
 
 .diff-list ul {
-  margin: 0;
   padding: 0;
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  font-size: 0.85rem;
+  gap: 0.25rem;
+}
+
+/* The sign hangs in the margin, so a second line starts under the first word. */
+.diff-list li {
+  padding-left: 0.875rem;
+  text-indent: -0.875rem;
 }
 
 .diff-list__added {
@@ -25,7 +31,5 @@
 }
 
 .diff-list__empty {
-  margin: 0;
-  font-size: 0.85rem;
   color: var(--dim-color);
 }

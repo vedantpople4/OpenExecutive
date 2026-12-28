@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
+import { Chevron } from './ui/Chevron'
 import './CollapsibleSection.css'
 
 interface CollapsibleSectionProps {
@@ -39,9 +40,7 @@ export function CollapsibleSection({
         aria-expanded={isOpen}
         aria-controls={isOpen ? panelId : undefined}
       >
-        <span className={`collapsible__chevron ${isOpen ? 'collapsible__chevron--open' : ''}`}>
-          ▸
-        </span>
+        <Chevron open={isOpen} />
         {title}
       </button>
       {/* initial={false} so a section rendered already-open (defaultOpen) does not play an

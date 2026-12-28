@@ -6,8 +6,8 @@ export function hasBoardDecision(decision: BoardDecision | null | undefined): bo
   return decision != null && Object.keys(decision).length > 0
 }
 
-/** The decision is written by an LLM, so a list can be missing, a lone string, or hold objects
- * whatever the BoardDecision type says. */
+/** Reports and decisions are written by an LLM, so a list can be missing, a lone string, or hold objects
+ * whatever their types say. */
 export function toTextList(value: unknown): string[] {
   if (value == null || value === '') return []
   const items: unknown[] = Array.isArray(value) ? value : [value]

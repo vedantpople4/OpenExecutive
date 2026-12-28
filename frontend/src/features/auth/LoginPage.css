@@ -29,20 +29,22 @@
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
-  font-size: 0.8rem;
+  font-size: var(--text-small);
 }
 
 .login-form input {
-  padding: 0.5rem 0.6rem;
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
   border-radius: 0.4rem;
-  border: 1px solid var(--border-color);
+  border: 1px solid var(--control-border);
   background: var(--bg-color);
   color: var(--fg-color);
   font: inherit;
 }
 
 .login-form button[type='submit'] {
-  padding: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
   border-radius: 0.4rem;
   border: none;
   background: var(--accent-color);
@@ -58,24 +60,25 @@
 
 .login-form__switch {
   align-self: flex-start;
+  min-height: 2.75rem;
   padding: 0;
   border: none;
   background: none;
   color: var(--accent-color);
-  font-size: 0.75rem;
+  font-size: var(--text-small);
   cursor: pointer;
 }
 
 .login-form__error {
   margin: 0;
-  color: #e5484d;
-  font-size: 0.78rem;
+  color: var(--danger-color);
+  font-size: var(--text-small);
 }
 
 .login-form__notice {
   margin: 0;
   color: var(--dim-color);
-  font-size: 0.78rem;
+  font-size: var(--text-small);
 }
 
 .login-form__providers {
@@ -85,7 +88,8 @@
 }
 
 .login-form__provider {
-  padding: 0.55rem;
+  min-height: 2.75rem;
+  padding: 0.5rem;
   border-radius: 0.4rem;
   border: 1px solid var(--border-color);
   background: var(--bg-color);
@@ -104,5 +108,5 @@
   margin: 0;
   text-align: center;
   color: var(--dim-color);
-  font-size: 0.75rem;
+  font-size: var(--text-small);
 }

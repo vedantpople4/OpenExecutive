@@ -2,7 +2,7 @@ import type { CompareResult } from '../types'
 
 export const mockCompareResult: CompareResult = {
   old_prompt: 'Should we hire more Software Engineers or build AI agents to do the work?',
-  new_prompt: 'The AI-agent pilot from two weeks ago is showing a 40% throughput gain with no defect-rate increase — should we expand it?',
+  new_prompt: 'The AI-agent pilot from two weeks ago is showing a 40% throughput gain with no defect-rate increase. Should we expand it?',
   same_prompt: false,
   old_summary: 'Hybrid approach: fund a bounded AI-agent pilot before committing to additional headcount.',
   new_summary: 'Expand the pilot; hold the hiring decision one more cycle.',

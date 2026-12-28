@@ -1,17 +1,18 @@
 .agent-alignment-chart {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content max-content;
+  gap: 0.75rem;
 }
 
+/* On the chart's own columns, so every bar starts and ends at the same place. */
 .agent-alignment-chart__row {
-  display: flex;
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: 0.6rem;
 }
 
 .agent-alignment-chart__track {
-  flex: 1;
   height: 0.5rem;
   border-radius: 999px;
   background: var(--border-color);
@@ -26,18 +27,19 @@
 }
 
 .agent-alignment-chart__value {
-  font-size: 0.8rem;
-  width: 2.5rem;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
   text-align: right;
 }
 
 .agent-alignment-chart__samples {
-  font-size: 0.7rem;
   color: var(--dim-color);
-  width: 6rem;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .agent-alignment-chart__empty {
   color: var(--dim-color);
-  font-size: 0.85rem;
+  font-size: var(--text-small);
 }

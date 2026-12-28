@@ -1,21 +1,39 @@
 .tab-switcher {
   display: flex;
-  gap: 0.25rem;
-  padding: 0.5rem 1.5rem 0;
+  gap: 1.5rem;
+  padding: 0 var(--page-inline);
+  border-bottom: 1px solid var(--border-color);
+  background: var(--panel-color);
 }
 
 .tab-switcher__tab {
-  padding: 0.4rem 0.9rem;
+  display: grid;
+  align-content: center;
+  min-height: 2.75rem;
+  padding: 0;
   border: none;
-  border-bottom: 2px solid transparent;
-  background: transparent;
+  border-block: 3px solid transparent;
+  background: none;
   color: var(--dim-color);
-  font: inherit;
-  font-size: 0.85rem;
+  text-align: left;
   cursor: pointer;
 }
 
-.tab-switcher__tab--active {
+/* Holds the width of the bold label, so choosing one does not nudge the others along. */
+.tab-switcher__tab::after {
+  height: 0;
+  overflow: hidden;
+  content: attr(data-label);
+  font-weight: 700;
+  visibility: hidden;
+}
+
+.tab-switcher__tab:hover {
   color: var(--fg-color);
+}
+
+.tab-switcher__tab[aria-selected='true'] {
   border-bottom-color: var(--accent-color);
+  color: var(--fg-color);
+  font-weight: 700;
 }

@@ -7,7 +7,7 @@ interface AgentScoreDeltaTableProps {
 }
 
 function formatScore(score: number | null): string {
-  return score === null ? '—' : `${Math.round(score * 100)}%`
+  return score === null ? 'None' : `${Math.round(score * 100)}%`
 }
 
 export function AgentScoreDeltaTable({ scores }: AgentScoreDeltaTableProps) {
@@ -40,7 +40,7 @@ export function AgentScoreDeltaTable({ scores }: AgentScoreDeltaTableProps) {
                       : ''
               }
             >
-              {score.delta === null ? '—' : `${score.delta > 0 ? '+' : ''}${Math.round(score.delta * 100)}%`}
+              {score.delta === null ? 'None' : `${score.delta > 0 ? '+' : ''}${Math.round(score.delta * 100)}%`}
             </td>
           </tr>
         ))}

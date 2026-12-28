@@ -1,5 +1,7 @@
 from openexec.ai.json_utils import JSONPipeline
+from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
+import json
 import requests
 import re
 from typing import Any, Dict, Optional
@@ -51,16 +53,19 @@ class OllamaProvider:
 
         max_retries = self.ai_config.get("max_retries", 2)
         timeout = self.ai_config.get("timeout", 120)
+        listener = current_listener()
         for attempt in range(max_retries + 1):
             try:
-                response = requests.post(
-                    url, json=payload, headers=headers,
-                    timeout=timeout
-                )
-                response.raise_for_status()
-                result = response.json()
-                message = result["choices"][0]["message"]
-                content = message.get("content")
+                if listener:
+                    content = self._stream_content(url, payload, headers, timeout, listener)
+                else:
+                    response = requests.post(
+                        url, json=payload, headers=headers,
+                        timeout=timeout
+                    )
+                    response.raise_for_status()
+                    result = response.json()
+                    content = result["choices"][0]["message"].get("content")
                 if not content:
                     # reasoning_content (extended thinking) is not an answer.
                     # Surfacing it as content would feed raw reasoning text into
@@ -80,6 +85,48 @@ class OllamaProvider:
                 raise RuntimeError(
                     f"LLM API call failed after {max_retries + 1} attempts: {last_error}"
                 )
+
+    def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> str:
+        """Same request, streamed: report progress to `listener`, return the answer.
+
+        `timeout` then limits each silence rather than the whole reply, so a slow
+        model that is still writing is no longer cut off.
+        """
+        thinking = content = ""
+        with requests.post(
+            url, json={**payload, "stream": True}, headers=headers,
+            timeout=timeout, stream=True,
+        ) as response:
+            response.raise_for_status()
+            # Bytes, decoded here: requests assumes Latin-1 for text/* without a charset.
+            for line in response.iter_lines():
+                if not line.startswith(b"data:"):
+                    continue
+                data = line[len(b"data:"):].strip()
+                if data == b"[DONE]":
+                    return content
+                chunk = json.loads(data.decode("utf-8"))
+                if chunk.get("error"):
+                    # The model failed after the 200 was already sent.
+                    raise requests.exceptions.RequestException(f"LLM stream error: {chunk['error']}")
+                if not chunk.get("choices"):
+                    continue
+                delta = chunk["choices"][0].get("delta") or {}
+                if delta.get("content"):
+                    content += delta["content"]
+                    self._report_progress(listener, "writing", content)
+                elif delta.get("reasoning_content") or delta.get("reasoning"):
+                    thinking += delta.get("reasoning_content") or delta["reasoning"]
+                    self._report_progress(listener, "thinking", thinking)
+        raise requests.exceptions.ConnectionError("LLM stream ended before the reply was complete")
+
+    @staticmethod
+    def _report_progress(listener: OutputListener, stage: str, text: str) -> None:
+        try:
+            listener(stage, text)
+        except Exception as e:
+            # Whoever is watching must not be able to spoil the reply.
+            print(f"[WARN] live output listener failed: {e}")
 
     def complete_json(self, prompt: str, system_prompt: Optional[str] = None, max_tokens: Optional[int] = None, temperature: Optional[float] = None) -> Dict[str, Any]:
         """Complete a prompt and parse the response as JSON."""
