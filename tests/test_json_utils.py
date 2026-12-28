@@ -1,16 +1,14 @@
-"""JSONPipeline: turning messy LLM output into data.
-
-The strict xfails at the bottom are known bugs, written with the behaviour we
-want. Fixing json_utils.py makes them XPASS, which fails the run until the
-marker is removed.
-"""
+"""JSONPipeline: turning messy LLM output into data."""
 
 import json
 import sys
+from unittest.mock import Mock
 
 import pytest
 
+from openexec.ai.client import AIClient
 from openexec.ai.json_utils import JSONPipeline
+from openexec.ai.ollama_provider import OllamaProvider
 
 
 @pytest.fixture
@@ -38,7 +36,24 @@ class TestParse:
     def test_recovers_data(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.parametrize("raw", ["", "no json here", '{"a": 1'])
+    def test_apostrophes_in_a_comment_and_in_trailing_prose(self, pipeline):
+        raw = '{"a": 1, // it\'s ok\n "b": 2} that\'s it'
+        assert pipeline.parse(raw) == {"a": 1, "b": 2}
+
+    def test_finds_the_object_after_a_bracket_in_prose(self, pipeline):
+        for prose in ("See [1]: ", "See [note]: ", 'Not ["x", "y"]: '):
+            assert pipeline.parse(prose + '{"a": 1}') == {"a": 1}
+
+    @pytest.mark.parametrize("raw", ['[{"a": 1}]', '["use {x}"]', '["a]", {"b": 1}]', "[]"])
+    def test_keeps_a_bare_array(self, pipeline, raw):
+        assert pipeline.parse(raw) == json.loads(raw)
+
+    @pytest.mark.parametrize("raw", ['{"a": {"b": 1}, "c": ', '[{"a": 1}, {"b": '])
+    def test_does_not_return_a_part_of_a_cut_reply(self, pipeline, raw):
+        with pytest.raises(ValueError):
+            pipeline.parse(raw)
+
+    @pytest.mark.parametrize("raw", ["", "no json here", "3 options", '{"a": 1'])
     def test_unparseable_text_raises_without_the_text(self, pipeline, raw):
         with pytest.raises(ValueError, match="Failed to parse") as exc_info:
             pipeline.parse(raw)
@@ -95,9 +110,7 @@ def test_without_json5_only_strict_json_parses(pipeline, monkeypatch):
         pipeline.parse("{'a': 1}")
 
 
-class TestKnownBugs:
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="fix_unquoted_key drops the value's opening quote/bracket")
+class TestStringValuesStayExact:
     @pytest.mark.parametrize("raw, expected", [
         ('{title: "x"}', {"title": "x"}),
         ('{a: {"b": 1}}', {"a": {"b": 1}}),
@@ -105,23 +118,53 @@ class TestKnownBugs:
     def test_unquoted_key_before_string_or_object(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="fix_unquoted_key also rewrites text inside string values")
     def test_valid_json_with_colon_bracket_in_a_string(self, pipeline):
         data = {"summary": "Options: [A, B]"}
         assert pipeline.parse(json.dumps(data)) == data
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="_preprocess counts brackets inside strings")
     def test_valid_json_with_unbalanced_bracket_in_a_string(self, pipeline):
         data = {"summary": "bad } brace", "ok": True}
         assert pipeline.parse(json.dumps(data)) == data
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="_preprocess turns CR into a literal backslash-r outside strings")
     def test_valid_json_with_crlf_line_endings(self, pipeline):
         assert pipeline.parse('{\r\n"a": 1\r\n}') == {"a": 1}
 
-    @pytest.mark.xfail(strict=True, reason="_preprocess deletes tabs, joining the words")
     def test_raw_tab_inside_a_string_keeps_words_apart(self, pipeline):
         assert pipeline.parse('{"a": "one\ttwo"}')["a"].split() == ["one", "two"]
+
+    @pytest.mark.parametrize("raw, expected", [
+        ('{"a": "[x,]"}', {"a": "[x,]"}),
+        ('{"a": "x\n```json\ny"}', {"a": "x\n```json\ny"}),
+        ('{"a": "x\ufeffy"}', {"a": "x\ufeffy"}),
+        ("{'a': 'x } y'} trailing", {"a": "x } y"}),
+        ("{'a': 'x\ty\r\nz'}", {"a": "x\ty\r\nz"}),
+        (r'{"a": "\ud83d\ude00",}', {"a": "\U0001f600"}),
+        ('{"a": "x\u2028y",}', {"a": "x\u2028y"}),
+    ], ids=["comma-bracket", "code-fence", "bom", "single-quoted-bracket",
+            "single-quoted-raw-whitespace", "escaped-emoji", "line-separator"])
+    def test_string_values_are_not_changed(self, pipeline, raw, expected):
+        assert pipeline.parse(raw) == expected
+
+    @pytest.mark.parametrize("raw, expected", [
+        (r'{"a": "C:\dir"}', r"C:\dir"),
+        (r'{"a": "C:\users\xampp\videos"}', r"C:\users\xampp\videos"),
+        (r"{'a': 'C:\dir'}", r"C:\dir"),
+        (r'{"a": "\d \\d \n \u0041 \x41 it\'s \"q\""}', '\\d \\d \n A A it\'s "q"'),
+        ('{// it\'s ok\n"a": "C:\\dir"}', r"C:\dir"),
+    ], ids=["path", "more-letters", "single-quotes", "valid-escapes", "comment"])
+    def test_an_invalid_escape_keeps_its_backslash(self, pipeline, raw, expected):
+        assert pipeline.parse(raw) == {"a": expected}
+
+    @pytest.mark.parametrize("wrap", [AIClient, lambda provider: provider],
+                             ids=["client", "provider"])
+    def test_corrected_string_values_are_not_changed(self, wrap, monkeypatch):
+        client = wrap(OllamaProvider({"base_url": "http://localhost", "model": "m"}))
+        replies = iter(["garbage", '```json\n{"a": "x\n```json\ny"}\n```'])
+
+        def post(*args, **kwargs):
+            response = Mock()
+            response.json.return_value = {"choices": [{"message": {"content": next(replies)}}]}
+            return response
+
+        monkeypatch.setattr("requests.post", post)
+        assert client.complete_json("question") == {"a": "x\n```json\ny"}
