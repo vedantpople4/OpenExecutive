@@ -11,6 +11,9 @@ export function useDecisionHistory(q: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage) => lastPage.nextCursor ?? undefined,
     staleTime: 10_000,
+    // The list has no event stream, so it asks again until each run in it has a result.
+    refetchInterval: ({ state }) =>
+      state.data?.pages.some((page) => page.items.some((item) => item.status === 'running')) && 5_000,
     // Keeps the previous search term's results (and the search box) on screen while a new
     // debounced term fetches, instead of every keystroke settling into a fresh "pending" query
     // key and flashing the whole section to the top-level loading placeholder.

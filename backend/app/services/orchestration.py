@@ -13,6 +13,7 @@ from typing import Any
 from openexec.agents import DEFAULT_AGENTS, registry
 from openexec.ai.errors import error_label
 from openexec.ai.live_output import watch_output
+from openexec.cancellation import is_cancelled
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 
@@ -81,6 +82,28 @@ def request_cancel(run_id: str) -> bool:
     return True
 
 
+class ModelDidNotAnswer(Exception):
+    """Every report of the run is a placeholder. The message is for the user."""
+
+
+class BoardOrchestrator(Orchestrator):
+    def run_synthesis(self) -> dict[str, Any]:
+        # Before synthesis and not after run(): a client stops at the
+        # SynthesisCompleted event and would not see a later ErrorOccurred.
+        # Round 0 is a copy of the analysis reports.
+        state = self.state
+        reports = list(state.agent_outputs.values())
+        for number, outputs in state.deliberation_outputs.items():
+            if number != 0:
+                reports.extend(outputs.values())
+        if reports and all(r.is_fallback for r in reports) and not is_cancelled(state):
+            raise ModelDidNotAnswer(
+                "The AI model did not give a usable answer, so the board made no decision. "
+                "Try again in a few minutes."
+            )
+        return super().run_synthesis()
+
+
 def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enabled: bool) -> None:
     """Sync, blocking — must only ever be invoked via FastAPI BackgroundTasks
     (runs in Starlette's thread pool), never awaited or scheduled on the
@@ -112,7 +135,7 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                 state.active_agents = agents or list(DEFAULT_AGENTS)
                 state.cancel_event = cancel_event
 
-                orchestrator = Orchestrator(registry, verbose=False)
+                orchestrator = BoardOrchestrator(registry, verbose=False)
                 orchestrator.teams_enabled = team_mode_enabled
                 orchestrator.set_event_store(sink)
                 orchestrator.initialize(state)

@@ -13,7 +13,6 @@ import pytest
 import requests
 import uvicorn
 from fastapi.testclient import TestClient
-from openexec.agents import register_default_agents, registry
 from openexec.ai.client import AIClient
 from openexec.ai.ollama_provider import OllamaProvider
 
@@ -24,18 +23,6 @@ from app.services import orchestration
 
 SECRET = "zebra-merger"
 LOG_CONFIG = Path(__file__).parents[1] / "log_config.json"
-
-
-@pytest.fixture
-def fresh_agents(monkeypatch, tmp_path):
-    settings = tmp_path / "settings.json"
-    settings.write_text('{"ai": {"model": "stub"}}')
-    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", str(settings))
-    # The app registers these at startup, and keeps the instances. Fresh ones here
-    # read the settings above and do not reach other tests.
-    monkeypatch.setattr(registry, "_agents", {})
-    monkeypatch.setattr(registry, "_classes", {})
-    register_default_agents()
 
 
 @pytest.fixture
@@ -77,7 +64,7 @@ def test_a_run_prints_neither_the_question_nor_the_answer(
     assert any(SECRET in prompt for prompt in calls)
     with db.connection() as conn:
         status = conn.execute("SELECT status FROM decisions").fetchone()["status"]
-    assert status == "completed"
+    assert status == ("completed" if answer.startswith("{") else "error")
     out, err = capfd.readouterr()
     assert "BOARD SIMULATION" in out
     assert ("Failed to parse" in out) == (not answer.startswith("{"))
