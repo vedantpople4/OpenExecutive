@@ -394,12 +394,12 @@ def _run_simulation(
         est = cfg.get("estimate", {})
         price = est.get("price_per_call")
         secs = est.get("seconds_per_call")
-        if price is not None:
-            lo, hi = estimate_cost(min_calls, price), estimate_cost(max_calls, price)
+        lo, hi = estimate_cost(min_calls, price), estimate_cost(max_calls, price)
+        if lo is not None:
             console.print(f"Estimated cost: ${lo:.4f}-${hi:.4f} "
                           f"(price_per_call=${price})")
-        if secs is not None:
-            lo, hi = estimate_eta(min_calls, secs), estimate_eta(max_calls, secs)
+        lo, hi = estimate_eta(min_calls, secs), estimate_eta(max_calls, secs)
+        if lo is not None:
             console.print(f"Estimated time: {lo}-{hi}")
         if price is None:
             console.print(

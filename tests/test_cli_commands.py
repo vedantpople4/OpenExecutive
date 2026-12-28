@@ -308,11 +308,11 @@ class TestDryRun:
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
         assert "Estimated cost: $" in out and "Estimated time" not in out
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="estimate_cost returns None for a price of 0, which is then formatted as a float")
     def test_free_model(self, sandbox):
-        (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0}}')
-        invoke("run", PROMPT, "--dry-run", "-c", "c.json")
+        (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0, "seconds_per_call": 0}}')
+        out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
+        assert "Estimated LLM calls:" in out
+        assert "Estimated cost" not in out and "Estimated time" not in out
 
 
 @pytest.fixture
