@@ -14,6 +14,10 @@ services:
   cloudflared:
     image: cloudflare/cloudflared:latest
     restart: unless-stopped
+    # Rotated: at most 50 MB for each container.
+    logging:
+      driver: json-file
+      options: {max-size: 10m, max-file: "5"}
     # `run` with a token needs no config file and no mounted credentials --
     # the token itself identifies the tunnel. Create it in the Cloudflare
     # dashboard (Zero Trust -> Networks -> Tunnels) and put it in .env.
