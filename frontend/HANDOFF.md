@@ -60,6 +60,11 @@ email and password sign-in; the frontend never uses Supabase's data client.
 - `/account` changes the password and deletes the account. `deleteAccount()`
   shares `revoke()`'s sequence, with `DELETE /account` in place of
   `DELETE /auth/session`.
+- The cookie holds the Supabase session ID, and the API looks for that row in
+  `auth.sessions` on every signed-in request. Supabase deletes the rows at
+  sign-out (every device), at a password change (every device but this one) and
+  with the account, so a copied cookie gets a 401 at once. An open event stream
+  stops within 30 seconds, and `useDeliberationStream` then finds the 401.
 - Sign-out (`SignOutButton` in the sidebar, both widths) calls `revoke()`:
   `DELETE /auth/session` first, staying signed in with a visible error if
   that fails, then Supabase sign-out with a local fallback. It waits for any
@@ -183,18 +188,14 @@ No `TODO`/`FIXME`/`XXX` markers anywhere in `frontend/src`.
 Flagging what I found missing while reading the code, not prioritizing it —
 that's your call:
 
-- **Session expiry during a live stream is not detected.** An `EventSource`
-  error has no HTTP status, so a cookie that dies mid-deliberation shows as
-  a stream error rather than a sign-in prompt. Re-exchanging on every token
-  refresh makes this rare. The fix is an in-band `auth_expired` SSE event,
-  which needs backend changes.
 - **Pre-auth decisions are invisible.** Rows created before auth carry
   `user_id = '__unmigrated__'` and belong to no account until they are
   backfilled to a real user.
-- **Sign-out can't revoke a stolen cookie.** It clears the cookie in the
-  browser, but the backend cookie is a signed value with no server-side
-  record, so a copy taken earlier stays valid until its 8 hour expiry.
-  Server-side session rows would fix this.
+- **Two ways that a session can continue after it must end.** If the browser
+  cannot reach Supabase at sign-out, Supabase keeps the session, and a copied
+  cookie works until it is 8 hours old. Supabase's own session limits
+  (time-box, inactivity, one session for each user) do not delete the session
+  row, so the same 8 hours apply.
 - **Compare and Dashboard have not been redesigned.** They pick up the new
   colours and type but keep their old layout and small text.
 - **`render`/CLI-only features have no UI equivalent** — e.g. the CLI's
