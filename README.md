@@ -30,7 +30,7 @@ You need Python 3.10+ and a running local LLM (e.g., Ollama or LM Studio).
 
 ```bash
 git clone https://github.com/vedantpople4/OpenExecutive.git
-cd OpenExec
+cd OpenExecutive
 pip install -e .
 
 # See it work in 5 seconds — no model required
