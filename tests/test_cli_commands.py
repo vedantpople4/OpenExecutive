@@ -308,6 +308,11 @@ class TestDemo:
         assert (sandbox / "d.md").exists()
         assert not (sandbox / "d.html").exists()
 
+    def test_html_does_not_replace_a_report_without_md(self, sandbox):
+        invoke("demo", "--no-steps", "-o", "d.txt")
+        assert "<html" not in (sandbox / "d.txt").read_text()
+        assert "<html" in (sandbox / "d.html").read_text()
+
 
 class TestDryRun:
     def test_estimates_without_settings(self, sandbox):
@@ -438,8 +443,18 @@ class TestRun:
         assert "Start small" in (sandbox / f"r_actions.{fmt}").read_text()
         assert (sandbox / "s.md").read_text()
 
-    def test_unknown_export_format(self, simulation):
+    @pytest.mark.parametrize("ext", ["md", "txt", "json", "csv"])
+    def test_extra_files_do_not_replace_the_report(self, simulation, sandbox, ext):
+        (sandbox / "c.json").write_text('{"auto_summary": true}')
+        invoke("run", PROMPT, "-o", f"r.{ext}", "-e", "csv", "--html", "-c", "c.json")
+        report = (sandbox / f"r.{ext}").read_text()
+        assert report.startswith("# Executive Board Simulation Report")
+        for name in ("r.html", "r_summary.md", "r_actions.csv"):
+            assert (sandbox / name).exists()
+
+    def test_unknown_export_format_stops_before_the_simulation(self, simulation):
         assert "Unknown export format: pdf" in invoke("run", PROMPT, "-e", "pdf", code=1)
+        assert simulation.states == []
 
     def test_config_file_supplies_defaults(self, simulation, sandbox):
         (sandbox / "c.json").write_text('{"default_output": "mine.md", "auto_summary": true}')

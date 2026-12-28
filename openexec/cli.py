@@ -433,10 +433,13 @@ def _run_simulation(
     # Auto-detect export format if not specified but output has extension
     if not export:
         export = cfg.get("export_format") or detect_export_format(output)
+    if export and export not in ("json", "csv", "checklist"):
+        console.print(f"ERROR: Unknown export format: {export}")
+        raise typer.Exit(1)
 
     # Auto-summary if enabled in config
     if cfg.get("auto_summary") and not summary:
-        summary = output.replace('.md', '_summary.md').replace('.pdf', '_summary.md')
+        summary = str(Path(output).with_name(f"{Path(output).stem}_summary.md"))
 
     # Reproducibility overrides — applied at the provider level so they win
     # over the temperature hardcoded at each agent call site
@@ -625,7 +628,7 @@ def _run_simulation(
 
         # Write standalone HTML report
         if html:
-            html_output = output.replace('.md', '.html')
+            html_output = str(Path(output).with_suffix(".html"))
             write_html_report(final_results, html_output)
             console.print(f"-> HTML: {html_output}")
 
@@ -639,16 +642,13 @@ def _run_simulation(
 
         # Export action items
         if export:
-            export_path = output.replace('.md', f'_actions.{export}')
+            export_path = str(Path(output).with_name(f"{Path(output).stem}_actions.{export}"))
             if export == "json":
                 export_action_items_json(action_items, export_path)
             elif export == "csv":
                 export_action_items_csv(action_items, export_path)
-            elif export == "checklist":
-                export_action_items_markdown(action_items, export_path)
             else:
-                console.print(f"ERROR: Unknown export format: {export}")
-                raise typer.Exit(1)
+                export_action_items_markdown(action_items, export_path)
             console.print(f"-> Exported: {export_path}")
 
         # Log decision
@@ -1473,7 +1473,7 @@ def demo(
     console.print(f"\n-> Report: {md_path}")
 
     if html_out:
-        html_path = md_path.replace(".md", ".html")
+        html_path = str(Path(md_path).with_suffix(".html"))
         write_html_report(results, html_path)
         console.print(f"-> HTML: {html_path}")
 
