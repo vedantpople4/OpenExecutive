@@ -4,6 +4,9 @@ import json
 import re
 from typing import Any, Dict, Optional
 
+# Prose before the JSON. It can hold a flat array, such as "[1]" or "[note]".
+_PROSE = re.compile(r'''(?:[^\[{]|\[(?:"(?:\\.|[^"\\])*"|[^\[\]{}"])*\])*''', re.S)
+
 
 class JSONPipeline:
     """Four-layer JSON extraction: preprocess → json → json5 → self-correct."""
@@ -56,15 +59,20 @@ class JSONPipeline:
         )
 
     def _preprocess(self, text: str) -> str:
-        """Layer 1: Start at the first bracket and remove control characters.
+        """Layer 1: Find the start of the JSON and remove control characters.
+
+        The callers need an object, so a flat array counts only if nothing else
+        is there. Do not try the next bracket after a failed parse. That returns
+        an inner object of a cut reply as if it were the full answer.
 
         Do not repair the JSON here. A text substitution cannot see where a
         string starts and ends, so it also changes the data. JSON5 accepts the
         usual faults.
         """
-        start = re.search(r'[{\[]', text)
-        if start:
-            text = text[start.start():]
+        start = _PROSE.match(text).end()
+        if start == len(text):
+            start = max(text.find('['), 0)
+        text = text[start:]
         # Keep tab, LF and CR: they are data in a string and white space elsewhere.
         return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text).strip()
 

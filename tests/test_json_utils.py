@@ -40,7 +40,6 @@ class TestParse:
         raw = '{"a": 1, // it\'s ok\n "b": 2} that\'s it'
         assert pipeline.parse(raw) == {"a": 1, "b": 2}
 
-    @pytest.mark.xfail(strict=True, reason="the parser starts at the first bracket")
     def test_finds_the_object_after_a_bracket_in_prose(self, pipeline):
         for prose in ("See [1]: ", "See [note]: ", 'Not ["x", "y"]: '):
             assert pipeline.parse(prose + '{"a": 1}') == {"a": 1}
