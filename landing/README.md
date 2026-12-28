@@ -75,7 +75,7 @@ Link previews and search engines need full URLs. Change
 | `og-image.png` | The 1200x630 link preview image. It repeats the hero text, so replace it if that text changes |
 | `fonts/` | Literata and Atkinson Hyperlegible Next, the app's fonts, with their licences |
 | `robots.txt`, `sitemap.xml` | For search engines. The sitemap leaves out `app.html`, which is `noindex` |
-| `vercel.json` | Redirects + baseline security headers |
+| `vercel.json` | Redirects, baseline security headers, and a one-year cache for `fonts/`. If a font changes, give the file a new name |
 
 ## Keeping it the same as the app
 
