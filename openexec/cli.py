@@ -211,10 +211,10 @@ def run(
         "--html",
         help="Also write a standalone board-ready HTML report"
     ),
-    data_dir: str = typer.Option(
-        "data",
+    data_dir: Optional[str] = typer.Option(
+        None,
         "-d", "--data-dir",
-        help="Data directory path"
+        help="Data directory path (default: from config)"
     ),
     assume: Optional[List[str]] = typer.Option(
         None,
@@ -324,7 +324,7 @@ def _run_simulation(
     summary: Optional[str] = None,
     export: Optional[str] = None,
     html: bool = False,
-    data_dir: str = "data",
+    data_dir: Optional[str] = None,
     assume: Optional[List[str]] = None,
     weight: Optional[List[str]] = None,
     no_memory: bool = False,

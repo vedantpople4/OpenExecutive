@@ -463,6 +463,15 @@ class TestRun:
         assert (sandbox / "mine_summary.md").exists()
         assert "not found, using defaults" in invoke("run", PROMPT, "-c", "missing.json")
 
+    def test_data_dir_comes_from_the_config_unless_the_option_is_set(self, simulation, sandbox):
+        for name in ("corp", "other"):
+            (sandbox / name).mkdir()
+            (sandbox / name / f"{name}.md").write_text(name)
+        (sandbox / "c.json").write_text('{"data_dir": "corp"}')
+        invoke("run", PROMPT, "-c", "c.json")
+        invoke("run", PROMPT, "-c", "c.json", "-d", "other")
+        assert [list(s.data_corpus) for s in simulation.states] == [["corp.md"], ["other.md"]]
+
     def test_second_run_gets_context_from_the_first(self, simulation):
         invoke("run", PROMPT)
         assert "Loaded context from past decisions" in invoke("run", PROMPT)
