@@ -1089,7 +1089,7 @@ def kb_list(
 
     if not docs:
         console.print("No documents ingested yet.")
-        console.print("Use: openexec kb-ingest <file> <category>")
+        console.print("Use: openexec kb-ingest <file> -c <category>")
         return
 
     for doc in docs:

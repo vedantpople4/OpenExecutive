@@ -256,7 +256,7 @@ class TestKnowledgeBase:
         assert "Documents: 1" in stats and "Categories: finance" in stats
 
     @pytest.mark.parametrize("command, message", [
-        (["kb-list"], "No documents ingested yet"), (["kb-search", "x"], "No matches found"),
+        (["kb-list"], "kb-ingest <file> -c <category>"), (["kb-search", "x"], "No matches found"),
         (["search", "x", "--kb"], "No results found"), (["kb-categories"], "No categories yet"),
         (["kb-stats"], "Last Updated: Never")])
     def test_empty(self, command, message):
