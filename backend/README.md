@@ -68,7 +68,7 @@ at Ollama, LM Studio, or any OpenAI-compatible endpoint.
 cd /path/to/OpenExec          # repo root
 DATABASE_URL=postgresql://localhost:5432/openexec \
 PYTHONPATH=backend \
-uvicorn app.main:app --port 8000
+uvicorn app.main:app --port 8000 --log-config backend/log_config.json
 ```
 
 ## Smoke tests

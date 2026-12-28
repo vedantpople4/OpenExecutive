@@ -6,16 +6,20 @@ section for the full design (execution model, thread-safety, concurrency).
 from __future__ import annotations
 
 import asyncio
+import logging
 import threading
 from typing import Any
 
 from openexec.agents import DEFAULT_AGENTS, registry
+from openexec.ai.errors import error_label
 from openexec.ai.live_output import watch_output
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 
 from app.repositories import decisions as decisions_repo
 from app.services.orchestration_events import BackendEventSink
+
+logger = logging.getLogger(__name__)
 
 _main_loop: asyncio.AbstractEventLoop | None = None
 
@@ -92,6 +96,8 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                 # Cancelled while queued: nothing ran, so there is nothing to
                 # save and status is already 'stopped'.
                 return
+            # The engine prints its progress without a run ID.
+            logger.info("Run %s started", run_id)
             try:
                 # Only the model sees the filtered text. The stored question stays
                 # as the user wrote it. This filter is weak: it removes known
@@ -121,6 +127,8 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
             except Exception as exc:
                 # orchestrator.run() already emits an ErrorOccurred event itself
                 # (via the same sink) before re-raising -- no duplicate event here.
+                # The decision row keeps the message, and the log does not.
+                logger.error("Run %s failed: %s", run_id, error_label(exc))
                 decisions_repo.fail_decision(run_id, str(exc))
     finally:
         _unregister_cancel_event(run_id)

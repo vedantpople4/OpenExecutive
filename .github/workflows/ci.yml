@@ -205,6 +205,19 @@ jobs:
           echo "--- /api/agents ---"
           curl -fsS localhost/api/agents | head -c 200
 
+          echo "--- /api/health/db ---"
+          curl -fsS localhost/api/health/db
+
+          # Proves both access logs drop the query, and that the API log has a level.
+          curl -s -o /dev/null -H 'Referer: http://localhost/?q=zebra-merger' \
+            'localhost/api/decisions?q=zebra-merger'
+          $COMPOSE logs api web | tee /tmp/stack.log
+          grep -q 'web.*"GET /api/decisions" 401' /tmp/stack.log
+          grep -q 'api.* INFO uvicorn.access: .*"GET /decisions HTTP/1.1" 401' /tmp/stack.log
+          if grep -q zebra-merger /tmp/stack.log; then
+            echo "A search is in a log."; exit 1
+          fi
+
           # Proves the SPA is served.
           curl -fsS localhost/ | grep -qi '<div id="root"'
 

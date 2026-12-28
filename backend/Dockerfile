@@ -55,4 +55,5 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
 # client can connect to a process that is not running the deliberation and see
 # an empty live tail while the run proceeds invisibly elsewhere. Scaling out
 # means moving that fan-out to a shared broker first.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", \
+     "--log-config", "log_config.json"]

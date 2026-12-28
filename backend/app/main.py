@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from openexec.agents import register_default_agents
 from openexec.ai.client import resolve_settings_path
 
@@ -75,6 +77,20 @@ app.add_middleware(
     # so this only matters for dev against http://localhost:5173.
     allow_credentials=True,
 )
+
+
+@app.exception_handler(Exception)
+async def unhandled_error(request: Request, exc: Exception) -> JSONResponse:
+    """Gives the user an ID that finds the traceback in the log. Starlette raises the
+    error again after this, so uvicorn logs the same traceback without the ID."""
+    request_id = uuid.uuid4().hex
+    logger.error("Unhandled error, request ID %s", request_id, exc_info=exc)
+    return JSONResponse(
+        {"detail": f"The server had an error. Request ID: {request_id}"},
+        status_code=500,
+        headers={"X-Request-ID": request_id},
+    )
+
 
 app.include_router(health.router)
 app.include_router(auth.router)
