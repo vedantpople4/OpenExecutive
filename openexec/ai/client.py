@@ -2,7 +2,6 @@ from openexec.ai.json_utils import JSONPipeline
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
 import os
-import re
 from pathlib import Path
 from typing import Any, Dict
 
@@ -146,9 +145,6 @@ class AIClient:
                 timeout=self.provider.ai_config.get("timeout", 120)
             )
             response.raise_for_status()
-            result = response.json()["choices"][0]["message"]["content"]
-            result = re.sub(r'^```(?:json)?\s*', '', result, flags=re.MULTILINE)
-            result = re.sub(r'\s*```\s*$', '', result)
-            return result.strip()
+            return response.json()["choices"][0]["message"]["content"].strip()
         except Exception:
             return broken_text

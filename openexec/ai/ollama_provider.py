@@ -3,7 +3,6 @@ from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
 import requests
-import re
 from typing import Any, Dict, Optional
 
 
@@ -208,11 +207,7 @@ class OllamaProvider:
             )
             response.raise_for_status()
             result = response.json()
-            content = result["choices"][0]["message"]["content"]
-            # Strip fences from corrected response too
-            content = re.sub(r'^```(?:json)?\s*', '', content, flags=re.MULTILINE)
-            content = re.sub(r'\s*```\s*$', '', content)
-            return content.strip()
+            return result["choices"][0]["message"]["content"].strip()
         except Exception:
             # Self-correction failed — return original for caller to retry
             return broken_text

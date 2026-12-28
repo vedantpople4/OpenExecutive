@@ -6,7 +6,7 @@ from typing import Any, Dict, Optional
 
 
 class JSONPipeline:
-    """Four-layer JSON extraction: preprocess → fix → json → json5 → self-correct."""
+    """Four-layer JSON extraction: preprocess → json → json5 → self-correct."""
 
     def __init__(self):
         self._json5 = None  # type: ignore
@@ -29,15 +29,8 @@ class JSONPipeline:
         correct_fn=None,
     ) -> Dict[str, Any]:
         """Run the 4-layer JSON extraction pipeline."""
-        # Layer 1-2: preprocess + structural fixes
         text = self._preprocess(raw_text)
-        fixed = self._apply_structural_fixes(text)
-        parsed = self._attempt_parse(fixed)
-        if parsed is not None:
-            return parsed
-
-        # Layer 3: json5
-        parsed = self._try_json5(fixed)
+        parsed = self._decode(text)
         if parsed is not None:
             return parsed
 
@@ -47,18 +40,13 @@ class JSONPipeline:
                 f"Failed to parse LLM response as JSON ({len(raw_text)} characters)."
             )
 
-        broken = fixed
+        broken = text
         for _ in range(max_correction_attempts):
             corrected_text = correct_fn(broken, system_prompt=system_prompt)
-            corrected_clean = self._preprocess(corrected_text)
-            corrected_fixed = self._apply_structural_fixes(corrected_clean)
-            parsed = self._attempt_parse(corrected_fixed)
+            broken = self._preprocess(corrected_text)
+            parsed = self._decode(broken)
             if parsed is not None:
                 return parsed
-            parsed = self._try_json5(corrected_fixed)
-            if parsed is not None:
-                return parsed
-            broken = corrected_fixed
 
         # Callers print this error, and a server log must not keep what the model
         # wrote about a user's question.
@@ -68,82 +56,35 @@ class JSONPipeline:
         )
 
     def _preprocess(self, text: str) -> str:
-        """Layer 1: Sanitize raw LLM output before parsing."""
-        text = text.strip()
-        text = re.sub(r'^```(?:json)?\s*', '', text, flags=re.MULTILINE)
-        text = re.sub(r'\s*```\s*$', '', text)
+        """Layer 1: Start at the first bracket and remove control characters.
 
-        start = -1
-        for i, ch in enumerate(text):
-            if ch in ('{', '['):
-                start = i
-                break
+        Do not repair the JSON here. A text substitution cannot see where a
+        string starts and ends, so it also changes the data. JSON5 accepts the
+        usual faults.
+        """
+        start = re.search(r'[{\[]', text)
+        if start:
+            text = text[start.start():]
+        # Keep tab, LF and CR: they are data in a string and white space elsewhere.
+        return re.sub(r'[\x00-\x08\x0b\x0c\x0e-\x1f]', '', text).strip()
 
-        if start >= 0:
-            depth = 0
-            for i in range(start, len(text)):
-                ch = text[i]
-                if ch in ('{', '['):
-                    depth += 1
-                elif ch in ('}', ']'):
-                    depth -= 1
-                    if depth == 0:
-                        text = text[start:i + 1]
-                        break
-
-        text = text.replace('﻿', '').replace('\x00', '')
-        text = text.replace('\r', '\\r')
-        text = re.sub(r'[\x00-\x09\x0b\x0c\x0e-\x1f]', '', text)
-
-        return text.strip()
-
-    def _apply_structural_fixes(self, text: str) -> str:
-        """Layer 2: Fix known structural issues in LLM-generated JSON."""
-        text = re.sub(r',(\s*[}\]])', r'\1', text)
-
-        fixed = []
-        in_string = False
-        escape_next = False
-        for ch in text:
-            if escape_next:
-                fixed.append(ch)
-                escape_next = False
-                continue
-            if ch == '\\':
-                fixed.append(ch)
-                escape_next = True
-                continue
-            if ch == '"':
-                in_string = not in_string
-                fixed.append(ch)
-            elif ch == '\n' and in_string:
-                fixed.append('\\n')
-            elif ch == '\r' and in_string:
-                fixed.append('\\r')
-            else:
-                fixed.append(ch)
-
-        text = ''.join(fixed)
-
-        def fix_unquoted_key(m):
-            key = m.group(1)
-            return f'"{key}":'
-
-        text = re.sub(r'(\b[a-zA-Z_][a-zA-Z0-9_]*)\s*:(\s*[{"\[])', fix_unquoted_key, text)
-
-        return text
-
-    def _attempt_parse(self, text: str) -> Optional[Dict[str, Any]]:
-        try:
-            return json.loads(text)
-        except json.JSONDecodeError:
+    def _decode(self, text: str) -> Optional[Dict[str, Any]]:
+        """Layers 2-3: Parse as JSON, then as JSON5. Ignore text after the value."""
+        # Without this check, "3 options" gives the number 3.
+        if not text.startswith(('{', '[')):
             return None
-
-    def _try_json5(self, text: str) -> Optional[Dict[str, Any]]:
+        try:
+            return json.JSONDecoder(strict=False).raw_decode(text)[0]
+        except json.JSONDecodeError:
+            pass
         j5 = self._json5_module
         if not j5:
             return None
         try:
-            return j5.loads(text)
+            # json5 rejects these two characters in a string, but JSON permits them.
+            text = text.replace('\u2028', r'\u2028').replace('\u2029', r'\u2029')
+            data = j5.loads(text, strict=False, consume_trailing=False)
+            # json5 reads an escaped emoji as two halves. The json module joins them.
+            return json.loads(json.dumps(data))
         except Exception:
             return None

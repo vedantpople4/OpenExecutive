@@ -64,30 +64,30 @@ def test_ollama_provider_complete_json():
         mock_post.assert_called()  # complete_json may call multiple times due to retry logic
 
 
-def test_preprocess_bracket_strings_not_matched():
+def test_bracket_strings_not_matched():
     """Braces inside strings should not affect bracket matching."""
     from openexec.ai.json_utils import JSONPipeline
     pipeline = JSONPipeline()
 
     # Braces inside string values should not break extraction
     raw = '{"title": "Goal {2026}", "summary": "Cost {high}"}'
-    result = pipeline._preprocess(raw)
-    assert result == raw
+    result = pipeline.parse(raw)
+    assert result == {"title": "Goal {2026}", "summary": "Cost {high}"}
 
     # Extra text after JSON should be stripped
     raw2 = 'Here is JSON: {\"key\": \"value\"} trailing text'
-    result2 = pipeline._preprocess(raw2)
-    assert result2 == '{\"key\": \"value\"}'
+    result2 = pipeline.parse(raw2)
+    assert result2 == {"key": "value"}
 
 
-def test_preprocess_strips_markdown_fences():
+def test_strips_markdown_fences():
     """Markdown code fences should be stripped from JSON."""
     from openexec.ai.json_utils import JSONPipeline
     pipeline = JSONPipeline()
 
     raw = '```json\n{\"key\": \"value\"}\n```'
-    result = pipeline._preprocess(raw)
-    assert result == '{\"key\": \"value\"}'
+    result = pipeline.parse(raw)
+    assert result == {"key": "value"}
 
 
 def test_complete_retries_on_timeout():
