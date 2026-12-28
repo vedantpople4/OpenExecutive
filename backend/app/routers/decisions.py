@@ -35,7 +35,7 @@ def submit_decision(
             status_code=404,
             detail=(
                 "The earlier decision no longer exists. "
-                'Choose "Start fresh instead" to ask without it.'
+                "Ask your question again as a new decision."
             ),
         )
 
