@@ -12,7 +12,6 @@ export function AlignmentScoreMeter({ score }: AlignmentScoreMeterProps) {
   return (
     <span className="alignment-meter">
       <span className="alignment-meter__name">Alignment</span>
-      <span className="alignment-meter__label">{percent}%</span>
       <span className="alignment-meter__track" aria-hidden="true">
         {/* scaleX rather than width: a transform is what <MotionConfig reducedMotion="user">
             switches off, so this reads as a measurement being taken for everyone else and
@@ -26,6 +25,7 @@ export function AlignmentScoreMeter({ score }: AlignmentScoreMeterProps) {
           transition={{ duration: 0.45, ease: 'easeOut' }}
         />
       </span>
+      <span className="alignment-meter__label">{percent}%</span>
     </span>
   )
 }

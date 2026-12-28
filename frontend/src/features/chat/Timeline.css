@@ -1,6 +1,7 @@
 .timeline {
   position: sticky;
-  top: 1.5rem;
+  /* Measured from inside the scroll area's padding, so level with the top of the sheet. */
+  top: 0;
 }
 
 .timeline__status {
@@ -40,7 +41,8 @@
 .timeline__stages li {
   position: relative;
   min-height: 4rem;
-  padding-left: 1.25rem;
+  /* Centres the first line 1.375rem down, as in the contents that replace this. */
+  padding: calc(1.375rem - 0.65em) 0 0 1.25rem;
   line-height: 1.3;
 }
 
@@ -114,11 +116,15 @@
 
 @media (max-width: 72rem) {
   .timeline {
-    top: 0;
     z-index: 1;
-    padding: 0.75rem 1rem;
+    padding: 0.75rem var(--page-inline);
     border-bottom: 1px solid var(--border-color);
     background: var(--panel-raised);
+  }
+
+  /* A run that failed before anyone spoke has nothing to list. */
+  .timeline:empty {
+    display: none;
   }
 
   .timeline__status {
@@ -171,5 +177,23 @@
     display: flex;
     flex-wrap: wrap;
     gap: 0 1.25rem;
+  }
+}
+
+@media (max-width: 34rem) {
+  .timeline__stages .timeline__detail {
+    white-space: nowrap;
+  }
+
+  /* Five stages with teams on: too narrow for every name, so only the current one shows. The
+     rest stay in the text for screen readers. */
+  .timeline__stages:has(li:nth-child(5)) li:not([data-status='running']) {
+    overflow: hidden;
+    text-indent: -100vw;
+    white-space: nowrap;
+  }
+
+  .timeline__stages:has(li:nth-child(5)) li[data-status='running'] {
+    white-space: nowrap;
   }
 }

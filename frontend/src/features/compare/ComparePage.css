@@ -1,9 +1,8 @@
 .compare-page {
-  padding: 1.5rem 2rem;
+  padding: 2rem var(--page-inline);
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
-  max-width: 960px;
 }
 
 .compare-page h1 {
@@ -12,7 +11,8 @@
 
 .compare-section {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  /* One list takes the whole panel; two sit side by side where they fit. */
+  grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr));
   gap: 1.5rem;
 }
 
@@ -25,5 +25,5 @@
 
 .compare-panel h2 {
   margin: 0 0 0.75rem;
-  font-size: 0.9rem;
+  font-size: 1rem;
 }

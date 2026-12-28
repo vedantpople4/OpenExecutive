@@ -49,6 +49,12 @@
   --text-large: 1.25rem;
   --measure: 46rem;
 
+  /* The left and right edge every page, bar and sheet shares: a 62.5rem column, centred. In cqw,
+     the width of .app-shell__content, because 100% is narrower wherever there is a scrollbar. */
+  --page-inline: max(2rem, calc((100cqw - 62.5rem) / 2));
+  /* The timeline's column, then the sheet's. */
+  --reading-columns: clamp(11rem, 20cqw, 14rem) minmax(0, 1fr);
+
   color-scheme: light;
   /* Drawn by the Braille Institute for low-vision readers: I, l, 1 and O, 0 cannot be
      mistaken for one another, which matters in a product full of figures. */
@@ -145,8 +151,19 @@ a:hover {
   background: var(--action-hover);
 }
 
+/* One column from here down, so the shared edge is the edge of the text. */
+@media (max-width: 72rem) {
+  :root {
+    --page-inline: max(1rem, calc((100cqw - 46rem) / 2));
+  }
+}
+
 .page {
-  padding: 2rem;
+  padding: 2rem var(--page-inline);
+}
+
+.page h1 {
+  margin: 0;
 }
 
 /* A sheet on the desk (features/chat/ChatPage.css): the question, then the report. */
@@ -168,7 +185,7 @@ a:hover {
 
 @media (max-width: 72rem) {
   .paper {
-    padding: 2rem 1.25rem 3rem;
+    padding: 2rem var(--page-inline) 3rem;
   }
 }
 
@@ -189,6 +206,7 @@ a:hover {
 
 /* Shown only while a lazy route chunk is in flight (routes/router.tsx). */
 .route-loading {
-  padding: 1.5rem 2rem;
+  margin: 0;
+  padding: 2rem var(--page-inline);
   color: var(--dim-color);
 }

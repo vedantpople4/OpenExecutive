@@ -174,7 +174,8 @@ function useSectionInView(sections: StageKind[], scrollRef: RefObject<HTMLDivEle
         const top = document.getElementById(stageAnchor(kind))?.getBoundingClientRect().top
         return top !== undefined && top <= line
       })
-      setInView(passed.at(-1) ?? null)
+      // Above the first section there is only the question, so that section is next.
+      setInView(passed.at(-1) ?? (key.split(',')[0] as StageKind))
     }
     update()
     container.addEventListener('scroll', update, { passive: true })

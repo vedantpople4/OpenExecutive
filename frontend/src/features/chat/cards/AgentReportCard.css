@@ -12,6 +12,10 @@
   font-family: var(--sans);
 }
 
+.agent-report-card__speaker .alignment-meter {
+  margin-left: auto;
+}
+
 .agent-report-card__title {
   margin: 0.5rem 0 0;
   font-size: 1.125rem;
@@ -45,4 +49,15 @@
 .agent-report-card__list-section ul {
   margin: 0.125rem 0 0;
   padding-left: 1.25rem;
+}
+
+/* Under the name instead of across from it, still one bar below another. */
+@media (max-width: 34rem) {
+  .agent-report-card__speaker {
+    flex-direction: column;
+  }
+
+  .agent-report-card__speaker .alignment-meter {
+    margin-left: 0;
+  }
 }

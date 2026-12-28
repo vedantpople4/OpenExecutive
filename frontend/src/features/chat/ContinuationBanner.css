@@ -3,10 +3,22 @@
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  padding: 0.5rem 2rem;
+  padding: 0.5rem var(--page-inline);
   background: var(--panel-color);
+}
+
+/* The question gives way, not the button. */
+.continuation-banner .button {
+  flex-shrink: 0;
 }
 
 .chat-panel--asking .continuation-banner {
   padding: 0.5rem 1rem;
+}
+
+@media (max-width: 34rem) {
+  .continuation-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }

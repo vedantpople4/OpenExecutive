@@ -52,13 +52,6 @@ export function BoardTable() {
                   </span>
                 </span>
               </label>
-              {teamModeEnabled && seated && teams && teams[name].length > 0 && (
-                <ul className="seat__team" aria-label={`${name.toUpperCase()} specialists`}>
-                  {teams[name].map((specialist) => (
-                    <li key={specialist.name}>{formatAgentName(specialist.name)}</li>
-                  ))}
-                </ul>
-              )}
               <button
                 type="button"
                 className="seat__brief-toggle"
@@ -68,16 +61,22 @@ export function BoardTable() {
               >
                 {briefOpen ? 'Hide' : 'Read'} {name.toUpperCase()} brief
               </button>
+              {teamModeEnabled && seated && teams && teams[name].length > 0 && (
+                <ul className="seat__team" aria-label={`${name.toUpperCase()} specialists`}>
+                  {teams[name].map((specialist) => (
+                    <li key={specialist.name}>{formatAgentName(specialist.name)}</li>
+                  ))}
+                </ul>
+              )}
+              {briefOpen && (
+                <div id={`${id}-brief`} className="seat__brief">
+                  <AgentPromptPreview agentName={name} />
+                </div>
+              )}
             </li>
           )
         })}
       </ul>
-
-      {openBrief && (
-        <div id={`${id}-brief`} className="board-table__brief">
-          <AgentPromptPreview key={openBrief} agentName={openBrief} />
-        </div>
-      )}
 
       {(agentsError || teamsError) && (
         <p className="board-table__note" role="alert">

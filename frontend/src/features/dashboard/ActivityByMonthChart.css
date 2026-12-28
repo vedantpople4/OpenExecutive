@@ -2,8 +2,7 @@
   display: flex;
   align-items: flex-end;
   gap: 1rem;
-  height: 8rem;
-  padding-top: 1.5rem;
+  height: 10rem;
 }
 
 .activity-by-month-chart__bar-wrapper {
@@ -13,11 +12,18 @@
   justify-content: flex-end;
   flex: 1;
   height: 100%;
-  gap: 0.3rem;
+  gap: 0.25rem;
+  /* The count and the month sit in this padding, pulled there by their negative margins, so a
+     bar's percentage height is of the space for bars alone. Sharing it squeezed the taller
+     bars and drew 6 as tall as 9. */
+  --label-room: calc(1.5em + 0.25rem);
+  padding-block: var(--label-room);
+  font-size: var(--text-small);
+  line-height: 1.5;
 }
 
 .activity-by-month-chart__count {
-  font-size: 0.75rem;
+  margin-top: calc(-1 * var(--label-room));
   color: var(--dim-color);
 }
 
@@ -30,11 +36,11 @@
 }
 
 .activity-by-month-chart__label {
-  font-size: 0.7rem;
+  margin-bottom: calc(-1 * var(--label-room));
   color: var(--dim-color);
 }
 
 .activity-by-month-chart__empty {
   color: var(--dim-color);
-  font-size: 0.85rem;
+  font-size: var(--text-small);
 }

@@ -1,19 +1,20 @@
 .alignment-meter {
   display: grid;
-  grid-template-columns: auto auto;
-  justify-content: space-between;
-  gap: 0.125rem 0.5rem;
-  max-width: 8rem;
+  /* Fixed, so every bar on the page starts and ends at the same place. */
+  grid-template-columns: auto 6rem 2.5rem;
+  align-items: baseline;
+  gap: 0.5rem;
   color: var(--dim-color);
   font-size: var(--text-small);
 }
 
 .alignment-meter__label {
   font-variant-numeric: tabular-nums;
+  text-align: right;
 }
 
 .alignment-meter__track {
-  grid-column: 1 / -1;
+  align-self: center;
   height: 0.375rem;
   overflow: hidden;
   background: var(--panel-raised);

@@ -20,7 +20,7 @@
   flex-direction: column;
   gap: 0.25rem;
   min-width: 0;
-  padding: 0.625rem 0.25rem 0.625rem 0.625rem;
+  padding: 0.6875rem 0 0.6875rem 0.625rem;
   color: inherit;
   text-decoration: none;
 }
@@ -58,7 +58,7 @@
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 2.5rem;
+  width: 2.75rem;
   height: 2.75rem;
   padding: 0;
   border: none;
@@ -78,7 +78,7 @@
   flex-direction: column;
   align-items: stretch;
   gap: 0.5rem;
-  padding: 0.625rem;
+  padding: 0.6875rem 0.625rem;
   border-left-color: var(--danger-border);
   background: var(--danger-bg);
 }

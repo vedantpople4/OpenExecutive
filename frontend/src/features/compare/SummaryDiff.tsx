@@ -16,12 +16,12 @@ export function SummaryDiff({ oldPrompt, newPrompt, oldSummary, newSummary, same
       )}
       <div className="summary-diff__columns">
         <div>
-          <h4>Older</h4>
+          <h3>Older</h3>
           <p className="summary-diff__prompt">{oldPrompt}</p>
           <p>{oldSummary}</p>
         </div>
         <div>
-          <h4>Newer</h4>
+          <h3>Newer</h3>
           <p className="summary-diff__prompt">{newPrompt}</p>
           <p>{newSummary}</p>
         </div>

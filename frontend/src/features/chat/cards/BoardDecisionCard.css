@@ -23,6 +23,7 @@
 
 .board-decision-card__status {
   color: var(--dim-color);
+  font-size: 1rem;
   text-transform: capitalize;
 }
 
@@ -36,8 +37,8 @@
 
 /* Marked the way anyone marks the line that matters. */
 .board-decision-card__summary mark {
-  margin-inline: -0.15em;
-  padding: 0.1em 0.15em;
+  /* No side padding: it would only apply to the first line's start and the last line's end. */
+  padding: 0.1em 0;
   background: linear-gradient(var(--marker), var(--marker)) no-repeat 0 0 / 100% 100%;
   color: inherit;
 }

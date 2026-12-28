@@ -18,7 +18,7 @@
   justify-content: center;
   flex-shrink: 0;
   width: 1.5rem;
-  height: 1.5rem;
+  height: 1lh;
   color: var(--danger-color);
   font-weight: 700;
 }

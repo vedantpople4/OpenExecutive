@@ -36,6 +36,7 @@ export function TabSwitcher({ tab, onChange }: TabSwitcherProps) {
           aria-controls={TAB_PANEL_ID}
           tabIndex={tab === id ? 0 : -1}
           className="tab-switcher__tab"
+          data-label={label}
           onClick={() => onChange(id)}
         >
           {label}

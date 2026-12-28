@@ -2,12 +2,8 @@
   /* flex-shrink guards the composer against a tall transcript: without it a
      flex column will squash the last child before it scrolls the first. */
   flex-shrink: 0;
-  padding: 0.75rem max(2rem, calc((100% - 62.5rem) / 2)) 1rem;
+  padding: 0.75rem var(--page-inline) 1rem;
   border-top: 1px solid var(--border-color);
-}
-
-.prompt-input > * {
-  max-width: 62.5rem;
 }
 
 .chat-panel--asking .prompt-input {
@@ -72,12 +68,6 @@
 .prompt-input__problem {
   color: var(--danger-color);
   font-weight: 600;
-}
-
-@media (max-width: 56rem) {
-  .prompt-input {
-    padding-inline: 1rem;
-  }
 }
 
 @media (max-width: 34rem) {

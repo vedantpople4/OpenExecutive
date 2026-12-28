@@ -4,7 +4,7 @@
   align-items: center;
   gap: 1rem;
   min-height: 3.5rem;
-  padding: 0 2rem;
+  padding: 0 var(--page-inline);
   border-bottom: 1px solid var(--border-color);
 }
 
@@ -17,13 +17,22 @@
 }
 
 .top-bar__links a {
-  display: flex;
-  align-items: center;
+  display: grid;
+  align-content: center;
   min-height: 3.5rem;
   border-bottom: 4px solid transparent;
   border-top: 4px solid transparent;
   color: var(--dim-color);
   text-decoration: none;
+}
+
+/* Holds the width of the bold label, so choosing one does not nudge the others along. */
+.top-bar__links a::after {
+  height: 0;
+  overflow: hidden;
+  content: attr(data-label);
+  font-weight: 700;
+  visibility: hidden;
 }
 
 .top-bar__links a:hover {
@@ -35,12 +44,6 @@
   border-bottom-color: var(--accent-color);
   color: var(--fg-color);
   font-weight: 700;
-}
-
-@media (max-width: 56rem) {
-  .top-bar {
-    padding: 0 1rem;
-  }
 }
 
 /* Room for the menu button and all three pages at 320px. */

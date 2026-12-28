@@ -3,8 +3,6 @@
    every card header made the actual accent colour meaningless, and the colours
    carried no information the label did not already carry. */
 .role-badge {
-  display: inline-flex;
-  align-items: center;
   font-size: 1rem;
   font-weight: 700;
   color: var(--fg-color);

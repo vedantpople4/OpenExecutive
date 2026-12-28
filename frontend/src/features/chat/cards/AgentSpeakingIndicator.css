@@ -8,7 +8,8 @@
   font-weight: 600;
 }
 
-.agent-speaking__label::before {
+/* After the name, which then stays put when the report replaces this. */
+.agent-speaking__label::after {
   content: '';
   width: 0.625rem;
   height: 0.625rem;
@@ -23,7 +24,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-speaking__label::before {
+  .agent-speaking__label::after {
     animation: none;
   }
 }

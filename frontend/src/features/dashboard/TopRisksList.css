@@ -10,14 +10,15 @@
 .top-risks-list li {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 0.85rem;
+  align-items: baseline;
+  gap: 0.75rem;
+  font-size: var(--text-small);
 }
 
 .top-risks-list__bar-track {
   position: absolute;
-  inset: 0;
+  /* Reaches past the text on both sides, so the words stay on the panel's edges. */
+  inset: 0 -0.5rem;
   border-radius: 0.4rem;
   overflow: hidden;
   z-index: 0;
@@ -32,17 +33,17 @@
   position: relative;
   z-index: 1;
   flex: 1;
-  padding: 0.35rem 0.5rem;
+  padding: 0.375rem 0;
 }
 
 .top-risks-list__count {
   position: relative;
   z-index: 1;
   color: var(--dim-color);
-  padding-right: 0.5rem;
+  font-variant-numeric: tabular-nums;
 }
 
 .top-risks-list__empty {
   color: var(--dim-color);
-  font-size: 0.85rem;
+  font-size: var(--text-small);
 }

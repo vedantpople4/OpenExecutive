@@ -27,13 +27,13 @@ function CollapseIcon({ collapsed }: { collapsed: boolean }) {
     >
       {collapsed ? (
         <>
-          <path d="M6 3l4 5-4 5" />
-          <path d="M2 3v10" />
+          <path d="M8 3l4 5-4 5" />
+          <path d="M4 3v10" />
         </>
       ) : (
         <>
-          <path d="M10 3L6 8l4 5" />
-          <path d="M14 3v10" />
+          <path d="M8 3L4 8l4 5" />
+          <path d="M12 3v10" />
         </>
       )}
     </svg>

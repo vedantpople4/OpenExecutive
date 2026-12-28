@@ -1,20 +1,21 @@
 .agent-score-delta-table {
   border-collapse: collapse;
   width: 100%;
-  font-size: 0.85rem;
+  table-layout: fixed;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
 }
 
 .agent-score-delta-table th {
   text-align: left;
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: 400;
   color: var(--dim-color);
-  padding: 0.3rem 0.6rem;
+  padding: 0.5rem 1rem 0.5rem 0;
 }
 
 .agent-score-delta-table td {
-  padding: 0.4rem 0.6rem;
+  padding: 0.5rem 1rem 0.5rem 0;
+  vertical-align: baseline;
   border-top: 1px solid var(--border-color);
 }
 
@@ -24,4 +25,11 @@
 
 .agent-score-delta-table__negative {
   color: var(--danger-color);
+}
+
+/* Half the gap between the columns of the summary above, so "Newer" is under "Newer". */
+@media (min-width: 48.0625rem) {
+  .agent-score-delta-table :is(th, td):nth-child(n + 3) {
+    padding-left: 0.75rem;
+  }
 }

@@ -15,8 +15,7 @@
 .chat-panel--asking {
   flex: none;
   gap: 2.5rem;
-  width: min(100% - 4rem, 54rem);
-  margin: 2rem auto;
+  margin: 2rem var(--page-inline);
 }
 
 .chat-panel__intro h1 {
@@ -42,12 +41,13 @@
 }
 
 .chat-panel__closed {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   flex-shrink: 0;
+  grid-template-columns: var(--reading-columns);
   align-items: center;
-  gap: 0.5rem 1rem;
-  padding: 0.75rem max(2rem, calc((100% - 62.5rem) / 2));
+  justify-items: start;
+  gap: 0.5rem 2.5rem;
+  padding: 0.75rem var(--page-inline);
   border-top: 1px solid var(--border-color);
 }
 
@@ -90,11 +90,10 @@
 
 @media (max-width: 72rem) {
   .chat-panel--asking {
-    width: 100%;
     margin: 0;
   }
 
   .chat-panel__closed {
-    padding-inline: 1rem;
+    grid-template-columns: auto;
   }
 }

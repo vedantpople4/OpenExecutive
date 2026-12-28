@@ -20,24 +20,25 @@
 
 .seat {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 6.5rem;
+  align-items: baseline;
   column-gap: 1rem;
   border-top: 1px solid var(--border-color);
 }
 
-/* Reversed: the question comes first in the markup and last on the line. */
+/* Fixed columns, so the questions line up down the page, all on the line of the name. */
 .seat__label {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: center;
-  justify-content: space-between;
-  gap: 1rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 10rem;
+  align-items: baseline;
+  column-gap: 1rem;
   min-height: 4rem;
   cursor: pointer;
 }
 
+/* First in the markup, second on the line. */
 .seat__question {
+  grid-area: 1 / 2;
   font-family: var(--serif);
   font-size: 1.25rem;
   font-style: italic;
@@ -54,9 +55,14 @@
 
 .seat__person {
   display: flex;
+  grid-area: 1 / 1;
   gap: 0.625rem;
   padding: 0.5rem 0;
   line-height: 1.5;
+}
+
+.seat__person > :last-child {
+  align-self: baseline;
 }
 
 .seat__role {
@@ -81,14 +87,15 @@
   background: none;
   color: var(--accent-color);
   font-size: var(--text-small);
-  text-align: left;
+  text-align: right;
   text-decoration: underline;
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
 
-.board-table__brief {
-  margin-top: 0.5rem;
+.seat__brief {
+  grid-column: 1 / -1;
+  margin-bottom: 1rem;
   padding: 1rem;
   background: var(--panel-color);
 }
@@ -118,4 +125,16 @@
   display: block;
   color: var(--dim-color);
   font-size: var(--text-small);
+}
+
+@media (max-width: 34rem) {
+  .seat__label {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Under the name, clear of the checkbox. */
+  .seat__question {
+    grid-area: 2 / 1;
+    padding: 0 0 0.75rem 1.875rem;
+  }
 }

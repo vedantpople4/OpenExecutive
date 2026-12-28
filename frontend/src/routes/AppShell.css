@@ -30,6 +30,8 @@
 }
 
 .app-shell__content {
+  /* What --page-inline measures (index.css). */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   min-width: 0;

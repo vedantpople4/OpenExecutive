@@ -27,7 +27,7 @@ export function TopBar({ menuButton }: { menuButton?: ReactNode }) {
         <ul className="top-bar__links">
           {links.map((link) => (
             <li key={link.label}>
-              <Link to={link.to} aria-current={link.current ? 'page' : undefined}>
+              <Link to={link.to} data-label={link.label} aria-current={link.current ? 'page' : undefined}>
                 {link.label}
               </Link>
             </li>
