@@ -140,6 +140,10 @@ class TestDecisionLog:
         assert out.index("Newest") < out.index("Middle")
         assert "Oldest" not in out
 
+    @pytest.mark.parametrize("command", [["history"], ["search", "x"], ["kb-search", "x"]])
+    def test_limit_must_be_1_or_more(self, command):
+        invoke(*command, "-n", "0", code=2)
+
     def test_search_matches_prompt_or_verdict(self, sandbox):
         store_decision(sandbox, "20260101_000000", prompt="Berlin office")
         store_decision(sandbox, "20260102_000000", prompt="Hiring", summary="Look at BERLIN first")

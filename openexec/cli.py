@@ -832,6 +832,7 @@ def history(
     limit: int = typer.Option(
         10,
         "-n", "--limit",
+        min=1,
         help="Number of entries to show"
     )
 ):
@@ -861,7 +862,7 @@ def search(
         help="Search memory (shows the IDs that 'discuss' and 'feedback' use)"
     ),
     kb: bool = typer.Option(False, "-k", "--kb", help="Search knowledge base"),
-    limit: int = typer.Option(10, "-n", "--limit", help="Max results")
+    limit: int = typer.Option(10, "-n", "--limit", min=1, help="Max results")
 ):
     """
     Search past decisions or knowledge base.
@@ -1153,7 +1154,7 @@ def kb_ingest(
 @app.command("kb-search")
 def kb_search(
     query: str = typer.Argument(..., help="Search query"),
-    limit: int = typer.Option(5, "-n", "--limit", help="Max results"),
+    limit: int = typer.Option(5, "-n", "--limit", min=1, help="Max results"),
     category: Optional[str] = typer.Option(None, "-c", "--category", help="Filter by category")
 ):
     """Search knowledge base for relevant content."""
