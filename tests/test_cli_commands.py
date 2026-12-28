@@ -400,8 +400,12 @@ class TestRun:
         assert "# Executive Board Simulation Report" in report
         assert "Data Integrity Warning" in report
 
-    def test_missing_output_directory(self, simulation):
-        assert "Output directory does not exist" in invoke("run", PROMPT, "-o", "no/r.md", code=1)
+    @pytest.mark.parametrize("command", [
+        ["run", PROMPT, "-o", "no/r.md"], ["run", PROMPT, "-s", "no/s.md"],
+        ["render", "1", "-o", "no/r.html"], ["demo", "-o", "no/r.md"]])
+    def test_missing_output_directory(self, simulation, sandbox, command):
+        store_decision(sandbox, "20260101_000000")
+        assert "Output directory does not exist" in invoke(*command, code=1)
         assert simulation.states == []
 
     def test_options_reach_the_simulation(self, simulation, sandbox):

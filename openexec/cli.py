@@ -160,6 +160,15 @@ def detect_export_format(output_path: str) -> Optional[str]:
     return None
 
 
+def require_output_dir(path: str) -> None:
+    """Exit with a clear message if the folder of an output file does not exist."""
+    output_dir = Path(path).parent
+    if not output_dir.exists():
+        console.print(f"ERROR: Output directory does not exist: {output_dir}")
+        console.print(f"Create it with: mkdir -p {output_dir}")
+        raise typer.Exit(1)
+
+
 def parse_active_agents(agents: Optional[str]) -> List[str]:
     """Parse and validate the --agents flag, returning the agent name list.
 
@@ -478,12 +487,9 @@ def _run_simulation(
         console.print(SEPARATOR)
         raise typer.Exit(1)
 
-    # Validate output directory exists
-    output_dir = Path(output).parent
-    if not output_dir.exists():
-        console.print(f"ERROR: Output directory does not exist: {output_dir}")
-        console.print(f"Create it with: mkdir -p {output_dir}")
-        raise typer.Exit(1)
+    require_output_dir(output)
+    if summary:
+        require_output_dir(summary)
 
     # Setup
     register_default_agents()
@@ -1461,6 +1467,9 @@ def demo(
     """
     from openexec.risk_analyzer import quantify_risks
 
+    md_path = output or "demo_board_report.md"
+    require_output_dir(md_path)
+
     print_section("Demo Simulation (canned data, no LLM)",
                   "Decision: Should we build an internal platform or integrate with a partner?")
 
@@ -1470,7 +1479,6 @@ def demo(
 
     results = quantify_risks(raw)
 
-    md_path = output or "demo_board_report.md"
     write_report(results, md_path)
     console.print(f"\n-> Report: {md_path}")
 
@@ -1499,6 +1507,7 @@ def render(
         raise typer.Exit(1)
 
     out_path = output or f"decision_{rec.get('timestamp', decision_ref)}.html"
+    require_output_dir(out_path)
     write_html_report(rec.get("results", {}), out_path)
     console.print(f"-> HTML report: {out_path}")
 
