@@ -389,10 +389,10 @@ def _run_simulation(
         console.print(f"Teams: {teams}  |  Research: {research}")
         console.print(f"\nEstimated LLM calls: {min_calls}-{max_calls}")
         console.print(
-            f"({max_calls} is a hard ceiling -- every scheduled agent speaks "
-            f"at most once per round. {min_calls} is a typical floor assuming "
-            "normal early convergence; per-round content-based pruning can "
-            "occasionally push the real count even lower, never higher.)"
+            f"({max_calls} is the maximum only if each call gives a reply that "
+            "OpenExec can use. Retries after a failed call or a bad reply add more "
+            f"calls. {min_calls} is typical when the board agrees early, and a run "
+            "can use fewer.)"
         )
 
         # Cost + ETA come from config (estimate block), not hardcoded
