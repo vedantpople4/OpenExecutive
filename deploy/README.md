@@ -229,6 +229,10 @@ docker compose up -d --build
 curl -s https://<your-domain>/api/health
 # -> {"status":"ok","settings_path":"/etc/openexec/settings.json","settings_found":true}
 
+# The API can reach the database
+curl -s https://<your-domain>/api/health/db
+# -> {"status":"ok"}
+
 # Exactly one uvicorn worker (see below)
 docker compose exec api ps ax | grep uvicorn
 
@@ -301,6 +305,122 @@ as a development API pointed at the same database, is never touched.
 creates a *directory* at that path rather than failing. The API then
 crash-loops on the settings probe — correct behaviour, but delete the stray
 directory before writing the real file.
+
+## When something fails
+
+**Uptime.** Point an uptime monitor at `https://<your-domain>/api/health/db`. It
+returns 200 when nginx, the API and the database all work. It returns 503 in about
+three seconds when the database is not available. `/api/health` does not check the
+database.
+
+**Logs.** `docker compose logs --since 1h api` shows the API log.
+
+- When a page shows "Request ID: ...", search the log for that ID. The traceback
+  comes after it. uvicorn then writes the same traceback again, without the ID.
+- `Run <id> failed: <type>` is a failed deliberation. The `data` column of its row in
+  `decisions` holds the full message.
+- `RuntimeError <- HTTPError 401` in the output of a run is an error from the model
+  provider. The run continues with stub reports, so its status is `completed`.
+- The logs have no question, answer, email, token or search text, because they stay
+  after a user deletes a decision. Keep this rule when you add a log line.
+
+Each container keeps at most 50 MB of logs. An update replaces the container and
+deletes its logs. If you need them, save them first:
+`docker compose logs api > api.log`.
+
+## Backups
+
+The Supabase free plan does not include backups. Make one each day, and do the
+restore test each month.
+
+**WARNING: The backup file contains every question, answer and email address, and
+the password hashes. Keep it encrypted, and off this server. A deleted account stays
+in old files, so delete them on a schedule.**
+
+### Make a backup
+
+```bash
+cd /opt/openexec && umask 077 && mkdir -p ~/openexec-backups
+
+# The major version of your Supabase database. pg_dump must not be older than it.
+docker run --rm --env-file .env postgres:17 sh -c 'psql "$DATABASE_URL" -Atc "show server_version"'
+
+PG=17   # change this if the line above shows a different major version
+FILE=~/openexec-backups/openexec-$(date +%F).dump
+docker run --rm --env-file .env postgres:$PG sh -c 'pg_dump "$DATABASE_URL" -Fc \
+  -t public.decisions -t public.events -t public.run_starts \
+  -t auth.users -t auth.identities' > "$FILE" && echo "Backup complete"
+```
+
+If you do not see `Backup complete`, delete the file and read the error. The two
+`auth` tables are the sign-in accounts. Without them, no user owns the restored
+decisions.
+
+### Do a restore test
+
+This uses a temporary database on the server. It does not connect to Supabase.
+Use the same shell, because the commands need `PG` and `FILE`.
+
+```bash
+docker run -d --name restore-test -e POSTGRES_PASSWORD=test postgres:$PG
+until docker exec restore-test pg_isready -q -h 127.0.0.1; do sleep 1; done
+
+# Two things that the backup refers to and does not contain.
+docker exec restore-test psql -U postgres -c 'create schema auth' \
+  -c 'create function public.handle_new_user() returns trigger language plpgsql as $$begin return new; end$$'
+docker exec -i restore-test pg_restore -U postgres -d postgres \
+  --no-owner --no-privileges --exit-on-error < "$FILE" && echo "Restore complete"
+
+docker exec restore-test psql -U postgres -c "select
+  (select count(*) from auth.users) users,
+  (select count(*) from decisions) decisions,
+  (select count(*) from events) events,
+  (select max(created_at) from decisions) newest,
+  (select count(*) from decisions
+    where user_id not in (select id::text from auth.users)) without_user"
+
+docker rm -f -v restore-test
+```
+
+The test passes when you see `Restore complete`, `newest` is near the time of the
+backup, and the counts agree with the Supabase table editor.
+
+### Recover the data
+
+**WARNING: Restore only into a new, empty Supabase project. Do not restore over the
+live database.**
+
+1. Create the project. Do steps 5 and 7 again with its values. In
+   `docker-compose.yml`, add `SUPABASE_JWKS_URL` to the `api` environment, with the
+   value `https://<new-ref>.supabase.co/auth/v1/.well-known/jwks.json`.
+2. If you use `backend/scripts/supabase_profiles.sql`, run it in the SQL editor.
+3. Restore the accounts, then the decisions. The order is important. Each command
+   changes nothing if it fails.
+
+   ```bash
+   for part in "-n auth -t users" "-n auth -t identities" "-n public"; do
+     docker run --rm -i --env-file .env -e PART="$part" postgres:$PG sh -c \
+       'pg_restore --data-only --no-owner --single-transaction --exit-on-error $PART -d "$DATABASE_URL"' \
+       < "$FILE" || break
+   done
+   ```
+
+4. Do steps 8 and 9 again. Every user must sign in again.
+
+## Decisions for the owner
+
+These need an account or a cost, so this repository does not set them up.
+
+- **Uptime monitor.** Select a service, and point it at `/api/health/db`. Without
+  one, nobody gets a message when the site stops.
+- **Backup storage.** Select where the files go, who can read them, and how long you
+  keep them. The alternative is a paid Supabase plan, which keeps daily backups for
+  seven days.
+- **Error tracking.** The log is the only record of an error. A service such as
+  Sentry sends a message for each new error. It must obey the same rule about private
+  text.
+- **Staging environment.** There is none. It needs a second Supabase project and a
+  second server or a different port. Until then, an update goes directly to users.
 
 ## Local development
 
