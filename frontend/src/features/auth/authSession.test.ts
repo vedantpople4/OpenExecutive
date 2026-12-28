@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, it, expect, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { ApiError } from '../../api/client'
 import { createAuthSession, type AuthSession, type AuthSessionDeps } from './authSession'
 
 interface FakeSession {
@@ -164,6 +165,18 @@ describe('authSession', () => {
 
     await vi.waitFor(() => expect(h.auth.store.getState().kind).toBe('signedIn'))
     expect(h.createBackendSession).toHaveBeenCalledTimes(2)
+  })
+
+  it('reports an expired session when the backend says that the token has no live session', async () => {
+    const h = makeHarness()
+    h.createBackendSession.mockRejectedValueOnce(new ApiError('Refused', 401))
+    h.auth.start()
+
+    h.emit('INITIAL_SESSION', sessionWith('jwt-one'))
+
+    await vi.waitFor(() =>
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'expired' } }),
+    )
   })
 
   it('reports signedOut with no message when supabase has no session', async () => {
@@ -578,5 +591,13 @@ describe('deleteAccount', () => {
     await expect(h.auth.deleteAccount()).resolves.toEqual({ ok: false, message: 'No' })
     expect(h.auth.store.getState().kind).toBe('signedIn')
     expect(h.signOut).not.toHaveBeenCalled()
+  })
+
+  it('sends the visitor to sign in when the session ended on another device', async () => {
+    const h = await signedInHarness()
+    h.deleteBackendAccount.mockRejectedValue(new ApiError('No', 401))
+
+    await expect(h.auth.deleteAccount()).resolves.toEqual({ ok: false, message: 'No' })
+    expect(h.auth.store.getState()).toEqual({ kind: 'signedOut', reason: { code: 'expired' } })
   })
 })

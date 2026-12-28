@@ -10,7 +10,7 @@
 import { useStore } from 'zustand'
 import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
-import { USE_MOCK_API } from '../../api/client'
+import { ApiError, USE_MOCK_API } from '../../api/client'
 import { getSupabaseClient } from '../../api/supabaseClient'
 import { createBackendSession, deleteBackendAccount, destroyBackendSession } from './authApi'
 
@@ -74,6 +74,12 @@ const EXPIRED_LINK_MESSAGE = 'That link has expired or was already used. Ask for
 
 function isExpiredLink(details: unknown): boolean {
   return (details as { code?: string } | null)?.code === 'otp_expired'
+}
+
+/** The server refuses a session that ended on another device: a sign-out, a new password or a
+ * deleted account. */
+function isEndedSession(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 401
 }
 
 // Resolved at construction, not inside start(), for the reason useAuth's initialAuthState() was
@@ -143,10 +149,12 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     } catch (err) {
       transition({
         kind: 'signedOut',
-        reason: {
-          code: 'exchangeFailed',
-          message: err instanceof Error ? err.message : 'Could not start a session.',
-        },
+        reason: isEndedSession(err)
+          ? { code: 'expired' }
+          : {
+              code: 'exchangeFailed',
+              message: err instanceof Error ? err.message : 'Could not start a session.',
+            },
       })
     } finally {
       if (inFlightToken === token) inFlightToken = null
@@ -171,6 +179,14 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     }
   }
 
+  // Only from 'signedIn', so a burst of 401s from concurrent queries is one transition, and a
+  // 401 landing after the session already ended cannot overwrite why it ended.
+  function expire(): void {
+    if (store.getState().kind !== 'signedIn') return
+    lastExchangedToken = null
+    transition({ kind: 'signedOut', reason: { code: 'expired' } })
+  }
+
   /** Ends the session once `endBackend` has ended it on the server.
    *
    * The backend cookie goes first: if that request fails the cookie is still live, and painting
@@ -188,6 +204,7 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       try {
         await endBackend()
       } catch (err) {
+        if (isEndedSession(err)) expire()
         return { ok: false, message: err instanceof Error ? err.message : 'Could not sign out.' }
       }
       // Without this reset, supabase re-emitting the same token would hit adoptSession's
@@ -287,14 +304,7 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       if (current.kind === 'signedIn') transitionToSignedIn(current.email)
     },
 
-    // Only from 'signedIn', so a burst of 401s from concurrent queries is one transition, and a
-    // 401 landing after the session already ended cannot overwrite why it ended.
-    expire() {
-      if (store.getState().kind !== 'signedIn') return
-      lastExchangedToken = null
-      transition({ kind: 'signedOut', reason: { code: 'expired' } })
-    },
-
+    expire,
     revoke: () => endSession(deps.destroyBackendSession, { code: 'noSession' }),
     deleteAccount: () => endSession(deps.deleteBackendAccount, { code: 'accountDeleted' }),
   }
