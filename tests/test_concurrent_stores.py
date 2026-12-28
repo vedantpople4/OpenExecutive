@@ -1,5 +1,6 @@
 """Two processes that write to one store at the same time must not lose data."""
 
+import json
 import os
 import subprocess
 import sys
@@ -68,3 +69,23 @@ def test_each_decision_keeps_its_file_and_its_references(write_from_two_processe
     for index, decision in enumerate(decisions, 1):
         for reference in (index, decision["timestamp"], decision["file_path"]):
             assert load_decision(reference) == decision["record"]
+
+
+def test_memory_keeps_each_conversation(write_from_two_processes):
+    expected = write_from_two_processes("memory")
+    index = json.loads(Path("memory/memory_index.json").read_text())
+    assert {c["prompt"] for c in index["conversations"]} == expected
+
+
+def test_feedback_keeps_each_rating(write_from_two_processes):
+    expected = write_from_two_processes("feedback")
+    log = json.loads(Path("feedback/feedback_log.json").read_text())
+    assert {entry["decision_id"] for entry in log} == expected
+    scores = json.loads(Path("feedback/agent_scores.json").read_text())
+    assert scores["CFO"]["total_ratings"] == len(expected)
+
+
+def test_knowledge_base_keeps_each_document(write_from_two_processes):
+    expected = write_from_two_processes("kb")
+    index = json.loads(Path("knowledge_base/kb_index.json").read_text())
+    assert {d["filename"] for d in index["documents"]} == expected
