@@ -21,7 +21,7 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
     return { data: { subscription: { unsubscribe: vi.fn() } } }
   })
   const signInWithPassword = vi.fn().mockResolvedValue({ error: null })
-  const signUp = vi.fn().mockResolvedValue({ error: null })
+  const signUp = vi.fn().mockResolvedValue({ data: { user: null, session: null }, error: null })
   const signInWithOAuth = vi.fn().mockResolvedValue({ error: null })
   const createBackendSession = vi.fn<(accessToken: string) => Promise<void>>().mockResolvedValue()
   const signOut = vi
@@ -256,6 +256,31 @@ describe('authSession', () => {
       password: 'wrong-password',
     })
     expect(h.auth.store.getState().kind).toBe('restoring')
+  })
+
+  it.each([
+    ['a new address', [{ id: 'identity-one' }]],
+    ['an address that already has an account', []],
+  ])('signUp asks for an email confirmation for %s, with the same answer', async (_label, identities) => {
+    const h = makeHarness()
+    h.signUp.mockResolvedValue({
+      data: { user: { email: 'vedant@example.com', identities }, session: null },
+      error: null,
+    })
+
+    await expect(h.auth.signUp('vedant@example.com', 'hunter22')).resolves.toEqual({
+      confirmEmail: true,
+    })
+  })
+
+  it('signUp asks for no confirmation when supabase opens a session', async () => {
+    const h = makeHarness()
+    const session = sessionWith('jwt-one')
+    h.signUp.mockResolvedValue({ data: { user: session.user, session }, error: null })
+
+    await expect(h.auth.signUp('vedant@example.com', 'hunter22')).resolves.toEqual({
+      confirmEmail: false,
+    })
   })
 
   it('rejects signUp with the message supabase gave', async () => {
