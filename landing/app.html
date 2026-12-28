@@ -3,76 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>OpenExec — the live app is coming soon</title>
-<meta name="description" content="The OpenExec app isn't live yet — check back soon.">
+<title>OpenExec: the web app is coming soon</title>
+<meta name="description" content="The OpenExec web app isn't live yet. You can run it from the command line today.">
 <meta name="robots" content="noindex">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/literata-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 
-<nav class="nav" id="nav">
-  <div class="nav__inner">
-    <div class="nav__brand">
-      <a href="/" class="nav__logo">OpenExec</a>
-      <div class="nav__avatars" aria-hidden="true">
-        <span class="nav__avatar">CEO</span>
-        <span class="nav__avatar">CFO</span>
-        <span class="nav__avatar">CTO</span>
-        <span class="nav__avatar">CMO</span>
-      </div>
-    </div>
-    <div class="nav__links">
-      <a href="/#product">Product</a>
-      <a href="/#how-it-works">How it works</a>
-      <a href="/#live">Live</a>
-    </div>
-    <a href="/" class="btn btn--ghost nav__cta">Back to site</a>
-    <input type="checkbox" id="nav-toggle" class="nav__toggle">
-    <label for="nav-toggle" class="nav__burger" aria-label="Open menu">&#9776;</label>
-    <div class="nav__mobile-panel">
-      <a href="/#product">Product</a>
-      <a href="/#how-it-works">How it works</a>
-      <a href="/#live">Live</a>
-      <a href="/" class="nav__mobile-cta">Back to site</a>
-    </div>
-  </div>
-</nav>
+<a href="#main" class="skip-link">Skip to content</a>
 
-<header class="hero coming-soon" id="top">
-  <div class="hero__inner coming-soon__inner">
-    <span class="hero__eyebrow">AI boardroom</span>
-    <h1 class="hero__headline">The live app is coming soon.</h1>
-    <p class="hero__sub">The board's still deliberating on the app itself. Check back soon,
-      or head back to read how it'll work.</p>
-    <div class="hero__actions">
-      <a href="/" class="btn btn--primary">See you soon</a>
-      <div class="speaking-preview" id="speaking-preview">
-        <span class="speaking-preview__dot" aria-hidden="true"></span>
-        <span class="speaking-preview__text" id="speaking-preview-text">CFO IS THINKING&hellip;</span>
-      </div>
-    </div>
-  </div>
+<header class="site-header">
+  <a href="/" class="wordmark">OpenExec</a>
+  <nav aria-label="Main">
+    <ul class="links">
+      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/#board">The board</a></li>
+      <li><a href="/#example">Example</a></li>
+    </ul>
+  </nav>
+  <a href="/" class="button">Back to site</a>
 </header>
 
-<footer class="footer">
-  <div class="section__inner footer__inner">
-    <div class="footer__brand">
-      <span class="nav__logo">OpenExec</span>
-      <p>An AI executive boardroom for the decisions you'd normally guess at alone.</p>
-    </div>
-    <div class="footer__links">
-      <a href="/#product">Product</a>
-      <a href="/#how-it-works">How it works</a>
-      <a href="/#live">Live</a>
-      <a href="https://github.com/vedantpople4/OpenExecutive">GitHub</a>
+<main id="main" tabindex="-1" class="section desk notice">
+  <div class="sheet">
+    <h1>The web app is coming soon.</h1>
+    <p class="lede">Until then, you can run OpenExec from the command line. The steps are on
+      GitHub, along with a demo you can try before connecting an AI model.</p>
+    <div class="actions">
+      <a href="https://github.com/vedantpople4/OpenExecutive" class="button button--action">Get it on GitHub</a>
+      <a href="/" class="button">Back to the home page</a>
     </div>
   </div>
-  <div class="section__inner footer__legal">&copy; 2026 OpenExec.</div>
+</main>
+
+<footer class="site-footer">
+  <div>
+    <span class="wordmark">OpenExec</span>
+    <p>An AI executive boardroom for the decisions you'd normally guess at alone.</p>
+    <p>&copy; 2026 OpenExec.</p>
+  </div>
+  <nav aria-label="Footer">
+    <ul class="links">
+      <li><a href="/#how-it-works">How it works</a></li>
+      <li><a href="/#board">The board</a></li>
+      <li><a href="/#example">Example</a></li>
+      <li><a href="https://github.com/vedantpople4/OpenExecutive">GitHub</a></li>
+    </ul>
+  </nav>
 </footer>
 
-<script src="script.js"></script>
 </body>
 </html>
