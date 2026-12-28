@@ -36,19 +36,37 @@ def test_a_run_with_only_placeholders_fails(client, monkeypatch, fresh_agents):
     assert client.get("/dashboard").json()["agent_alignment"] == {}
 
 
-def test_a_run_with_one_real_round_report_completes(client, monkeypatch, fresh_agents):
-    """All the analysis reports are placeholders, and the model answers only later."""
+def test_a_run_with_one_real_analysis_report_completes(client, monkeypatch, fresh_agents):
+    """The model fails for the CEO, then answers one executive, then fails again."""
+    calls = []
 
-    def answer_the_last_round(self, prompt, **kwargs):
-        if "ROUND 5" not in prompt:
+    def answer_the_second_call(self, prompt, **kwargs):
+        calls.append(prompt)
+        if len(calls) != 2:
             raise RuntimeError("provider text")
-        return json.dumps({"title": "Go", "board_decision": {"summary": "Expand."}})
+        return json.dumps({"title": "Go"})
 
-    monkeypatch.setattr(OllamaProvider, "complete", answer_the_last_round)
+    monkeypatch.setattr(OllamaProvider, "complete", answer_the_second_call)
 
     detail, events = _run(client, ["ceo", "cfo"])
 
     assert detail["status"] == "completed"
-    assert detail["board_decision"]["summary"] == "Expand."
-    assert all(report["is_fallback"] for report in detail["agent_reports"].values())
+    reports = detail["agent_reports"]
+    assert (reports["ceo"]["is_fallback"], reports["cfo"]["is_fallback"]) == (True, False)
+    assert reports["cfo"]["title"] == "Go"
     assert events[-1]["type"] == "synthesis_completed"
+
+
+def test_a_stopped_run_stays_stopped_when_the_model_does_not_answer(client, monkeypatch, fresh_agents):
+    def stop_then_refuse(self, prompt, **kwargs):
+        [run] = client.get("/decisions").json()["items"]
+        client.post(f"/decisions/{run['runId']}/stop")
+        raise RuntimeError("provider text")
+
+    monkeypatch.setattr(OllamaProvider, "complete", stop_then_refuse)
+
+    detail, events = _run(client, ["ceo", "cfo"])
+
+    assert detail["status"] == "stopped"
+    assert not detail.get("error_message")
+    assert "error_occurred" not in [e["type"] for e in events]

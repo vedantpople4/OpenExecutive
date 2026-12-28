@@ -13,7 +13,8 @@ from openexec.orchestrator_deliberation import PHASE_ROUNDS
 
 def estimate_llm_calls(active_agents: Iterable[str], teams: bool) -> Tuple[int, int]:
     """Return (min_calls, max_calls) an `openexec run` with these settings
-    will make if each call gives a usable reply. Retries add more calls.
+    will make if each call gives a usable reply. Retries add more calls. If the
+    model answers no executive, the run stops after phase 2 and makes fewer calls.
 
     Deliberation length is inherently a range, not a fixed number -- it can
     converge as early as round 2 or 3, or always run through round 5 (round 5

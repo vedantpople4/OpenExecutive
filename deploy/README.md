@@ -320,9 +320,9 @@ database.
   `decisions` holds the full message.
 - `RuntimeError <- HTTPError 401` in the output of a run is an error from the model
   provider. The run continues with a placeholder report for each missing answer. If
-  the model answered no executive, the log then shows
-  `Run <id> failed: ModelDidNotAnswer`. If it answered at least one, the status is
-  `completed`.
+  the model answered no executive in the analysis phase, the run stops there, and the
+  log shows `Run <id> failed: ModelDidNotAnswer`. If it answered at least one, the
+  status is `completed`.
 - The API and web logs must not contain a question, answer, email, token or search
   text, because they stay after a user deletes a decision. Keep this rule when you add
   a log line.
