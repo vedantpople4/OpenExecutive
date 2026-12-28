@@ -75,12 +75,11 @@ jobs:
         run: pytest -q
 
       - name: Test
-        # test_cli.py exercises the live LLM path; excluded from CI.
-        run: pytest tests/ --ignore=tests/test_cli.py -q
+        run: pytest tests/ -q
 
       - name: Coverage gate
         run: |
-          pytest tests/ --ignore=tests/test_cli.py -q \
+          pytest tests/ -q \
             --cov=openexec.main --cov=openexec.risk_analyzer \
             --cov=openexec.grounding --cov=openexec.export \
             --cov=openexec.event_store --cov-report=term-missing \

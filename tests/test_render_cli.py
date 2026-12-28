@@ -1,11 +1,5 @@
 """Tests for the `openexec render` command.
 
-Lives outside test_cli.py deliberately: test_cli.py is excluded from the CI
-run (`pytest tests/ --ignore=tests/test_cli.py`) because it hits the
-live-LLM path elsewhere in that file. `render` never touches an LLM -- it
-only reads a stored decision JSON and writes HTML -- so it belongs in the
-CI-covered suite, and a regression here should actually fail CI.
-
 Regression coverage: a prior bug had a malformed comment block
 (`# ==============================@app.command()` on one line) swallow the
 `@app.command()` decorator into a comment, so `render` was defined but never
