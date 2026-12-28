@@ -210,7 +210,8 @@ class TestDecisionLog:
 
 class TestFeedback:
     def rate(self, *extra, code=0):
-        return invoke("feedback", "d1", "-a", "CFO", *extra, code=code)
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        return invoke("feedback", decision, "-a", "CFO", *extra, code=code)
 
     def test_direct_rating_shows_up_in_performance(self):
         self.rate("-r", "4", "-o", "it worked")
@@ -218,6 +219,24 @@ class TestFeedback:
         assert "CFO Avg Rating: 3.0/5.0 # Ratings: 2 Success Rate: 1/2" in invoke("performance")
         assert "Recent (last 2): 3.0/5.0" in invoke("performance", "cfo")
         assert "No data for CTO" in invoke("performance", "cto")
+
+    def test_unknown_decision_is_not_recorded(self):
+        assert "Decision not found: nope" in invoke(
+            "feedback", "nope", "-a", "cfo", "-r", "5", "-o", "ok", code=1)
+        assert cli.feedback_system.feedback_log == []
+
+    @pytest.mark.parametrize("ref", ["2", "20260101_000000"])
+    def test_index_and_timestamp_open_the_same_run_as_review(self, sandbox, ref):
+        # Both runs have the same prompt, and memory keeps only the last one.
+        store_decision(sandbox, "20260101_000000", summary="Old verdict")
+        store_decision(sandbox, "20260102_000000", summary="New verdict")
+        cli.memory_system.store_conversation(PROMPT, results(summary="New verdict"))
+        (sandbox / "settings.json").write_text('{"ai": {"base_url": "http://127.0.0.1:1/v1"}}')
+        out = invoke("discuss", ref, input="")
+        assert "20260101_000000 (2026-01-01)" in out and "Old verdict" in out
+        invoke("feedback", ref, "-a", "cfo", "-r", "5", "-o", "ok")
+        invoke("feedback", ref, input="5\nok\n")
+        assert [e["decision_id"] for e in cli.feedback_system.feedback_log] == ["20260101_000000"] * 2
 
     def test_performance_without_data(self):
         assert "No performance data yet" in invoke("performance")

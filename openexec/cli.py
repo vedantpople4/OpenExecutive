@@ -198,6 +198,29 @@ def require_settings() -> None:
     raise typer.Exit(1)
 
 
+def find_decision(ref: str) -> Dict[str, Any]:
+    """Return the decision for a memory ID, or for a reference that 'review' accepts."""
+    conv = memory_system.get_conversation(ref)
+    if conv:
+        return conv
+    try:
+        rec = load_decision(ref)
+    except OSError:
+        console.print(f"ERROR: Decision not found: {ref}")
+        console.print("Use an index or timestamp from the decision log, or an ID from 'openexec search <text> --memory'.")
+        raise typer.Exit(1)
+    # Memory keeps only the last run of each prompt, so use the record itself.
+    results, stamp = rec["results"], rec["timestamp"]
+    return {
+        "id": stamp,
+        "timestamp": f"{stamp[:4]}-{stamp[4:6]}-{stamp[6:8]}",
+        "prompt": rec["prompt"],
+        "executive_summary": results.get("executive_summary", ""),
+        "overall_risk_assessment": results.get("overall_risk_assessment", []),
+        "agent_summaries": results.get("agent_reports", {}),
+    }
+
+
 def parse_active_agents(agents: Optional[str]) -> List[str]:
     """Parse and validate the --agents flag, returning the agent name list.
 
@@ -771,7 +794,7 @@ def setup(
 def discuss(
     decision_id: Optional[str] = typer.Argument(
         None,
-        help="Decision ID to discuss (default: most recent)"
+        help="Memory ID, timestamp, or 1-based index of the decision (default: most recent)"
     )
 ):
     """
@@ -781,10 +804,7 @@ def discuss(
     stored context (prompt, agent recommendations, risks).
     """
     if decision_id:
-        conv = memory_system.get_conversation(decision_id)
-        if not conv:
-            console.print(f"ERROR: Decision not found: {decision_id}")
-            raise typer.Exit(1)
+        conv = find_decision(decision_id)
     else:
         history = memory_system.get_conversation_history(limit=1)
         if not history:
@@ -1036,7 +1056,7 @@ def performance(
 
 @app.command()
 def feedback(
-    decision_id: str = typer.Argument(..., help="Decision ID to provide feedback for"),
+    decision_id: str = typer.Argument(..., help="Memory ID, timestamp, or 1-based index of the decision"),
     agent: Optional[str] = typer.Option(None, "-a", "--agent", help="Agent to rate"),
     rating: Optional[int] = typer.Option(None, "-r", "--rating", help="Rating 1-5"),
     outcome: Optional[str] = typer.Option(None, "-o", "--outcome", help="What happened?")
@@ -1047,6 +1067,8 @@ def feedback(
     Pass --agent, --rating and --outcome to record a single rating directly.
     Omit --agent to walk through every agent's recommendations interactively.
     """
+    conv = find_decision(decision_id)
+
     if agent:
         if rating is None or not outcome:
             console.print("ERROR: Both --rating and --outcome required when using --agent")
@@ -1055,7 +1077,7 @@ def feedback(
             console.print("ERROR: --rating must be between 1 and 5")
             raise typer.Exit(1)
         feedback_id = feedback_system.record_feedback(
-            decision_id=decision_id,
+            decision_id=conv["id"],
             agent=agent,
             recommendation="(not captured -- pass --agent without a stored decision context)",
             rating=rating,
@@ -1065,11 +1087,6 @@ def feedback(
         return
 
     # Interactive mode: walk through each agent's stored recommendations
-    conv = memory_system.get_conversation(decision_id)
-    if not conv:
-        console.print(f"ERROR: Decision not found: {decision_id}")
-        raise typer.Exit(1)
-
     agent_summaries = conv.get("agent_summaries", {})
     if not agent_summaries:
         console.print("No agent recommendations stored for this decision.")
@@ -1104,7 +1121,7 @@ def feedback(
             continue
 
         feedback_id = feedback_system.record_feedback(
-            decision_id=decision_id,
+            decision_id=conv["id"],
             agent=agent_name,
             recommendation=" | ".join(recs) if recs else "(no recommendations recorded)",
             rating=rating_val,
