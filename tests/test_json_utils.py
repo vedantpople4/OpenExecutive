@@ -132,8 +132,6 @@ class TestStringValuesStayExact:
     def test_string_values_are_not_changed(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="_self_correct deletes fence lines inside strings")
     @pytest.mark.parametrize("wrap", [AIClient, lambda provider: provider],
                              ids=["client", "provider"])
     def test_corrected_string_values_are_not_changed(self, wrap, monkeypatch):
