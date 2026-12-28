@@ -6,6 +6,7 @@ decision log, so nothing touches the repo or ~/.openexec.
 """
 
 import json
+import re
 from types import SimpleNamespace
 
 import pytest
@@ -325,6 +326,21 @@ class TestDryRun:
         assert "Estimated cost" not in out
         assert "--research adds no extra LLM calls" in out
 
+    def test_failed_calls_can_exceed_the_maximum(self, sandbox, monkeypatch):
+        calls = []
+
+        def fail(self, **kwargs):
+            calls.append(1)
+            raise RuntimeError("model down")
+
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", fail)
+        invoke("run", PROMPT, code=1)
+        out = invoke("run", PROMPT, "--dry-run")
+        assert len(calls) > int(re.search(r"calls: \d+-(\d+)", out)[1])
+        assert "Retries after a failed call or a bad reply add more calls" in out
+
     def test_price_from_config(self, sandbox):
         (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0.5}}')
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
@@ -387,17 +403,43 @@ class TestRun:
     def test_missing_settings(self):
         assert "settings.json not found" in invoke("run", PROMPT, code=1)
 
-    def test_writes_a_marked_report_when_the_model_is_down(self, sandbox, monkeypatch):
+    @pytest.mark.parametrize("command", [
+        ["run", PROMPT, "-o", "r.md"], ["quick", PROMPT], ["batch", "p.txt"]])
+    def test_model_down_is_an_error_and_replaces_nothing(self, sandbox, monkeypatch, command):
         # The real orchestrator and client run. Nothing listens on port 1, and
         # without max_retries 0 the client waits 3 seconds for each failed call.
         (sandbox / "settings.json").write_text(
             '{"ai": {"base_url": "http://127.0.0.1:1/v1", "max_retries": 0}}')
+        (sandbox / "p.txt").write_text(PROMPT)
         # The registry keeps each agent, and its client, for the whole test session.
         monkeypatch.setattr(cli.registry, "_agents", {})
+        earlier = cli.memory_system.store_conversation(PROMPT, results(summary="Good verdict"))
+        (sandbox / "r.md").write_text("Good report")
+
+        out = invoke(*command, code=1)
+
+        assert "Cause: OpenExec could not connect to the model server." in out
+        assert "Next step:" in out and "Traceback" not in out
+        assert (sandbox / "r.md").read_text() == "Good report"
+        assert cli.memory_system.get_conversation(earlier)["executive_summary"] == "Good verdict"
+        assert not list((sandbox / "decisions").iterdir())
+        assert not list(sandbox.glob("quick_*")) and not list(sandbox.glob("batch_*"))
+
+    def test_some_placeholders_give_a_marked_report(self, sandbox, monkeypatch):
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        replies = iter([{"title": "Real", "summary": "Real view", "recommendations": ["Real step"]}])
+
+        def reply(self, **kwargs):
+            try:
+                return next(replies)
+            except StopIteration:
+                raise RuntimeError("model down") from None
+
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", reply)
         invoke("run", PROMPT, "-o", "r.md")
         report = (sandbox / "r.md").read_text()
-        assert "# Executive Board Simulation Report" in report
-        assert "Data Integrity Warning" in report
+        assert "Data Integrity Warning" in report and "Real view" in report
 
     @pytest.mark.parametrize("command", [
         ["run", PROMPT, "-o", "no/r.md"], ["run", PROMPT, "-s", "no/s.md"],
@@ -508,6 +550,12 @@ class TestRun:
         assert "Batch complete: 2 simulations" in invoke("batch", "p.txt")
         assert [s.core_prompt for s in simulation.states] == ["Hire?", "Fire?"]
         assert len(list(sandbox.glob("batch_*.md"))) == 2
+
+    def test_batch_continues_after_a_failed_simulation(self, simulation, sandbox):
+        (sandbox / "p.txt").write_text("Hire?\nFire?\n")
+        simulation.error = RuntimeError("model down")
+        assert "ERROR: 2 of 2 simulations failed: 1, 2" in invoke("batch", "p.txt", code=1)
+        assert len(simulation.states) == 2
 
     def test_batch_empty_file(self, sandbox):
         (sandbox / "p.txt").write_text("\n\n")

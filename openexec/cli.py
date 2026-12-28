@@ -190,6 +190,30 @@ def parse_active_agents(agents: Optional[str]) -> List[str]:
     return requested
 
 
+MODEL_HELP = ("Next step: Make sure that the model server is running. Then check base_url, "
+              "model and api_key in the AI settings.")
+
+
+def require_model_reports(results: Dict[str, Any], state: SimulationState) -> None:
+    """Exit if the model did not write any report, because then there is no decision.
+
+    Nothing is saved: the text is only placeholders, and it would replace the
+    report and the memory of an earlier good run.
+    """
+    reports = list(results.get("agent_reports", {}).values())
+    for round_reports in results.get("deliberation_rounds", {}).values():
+        reports.extend(round_reports.values())
+    if not reports or not all(report.get("is_fallback") for report in reports):
+        return
+
+    causes = [report.reasoning.get("failure_cause") for report in state.agent_outputs.values()]
+    console.print("\nERROR: The model did not write any report, so there is no decision.")
+    console.print(f"Cause: {next(filter(None, causes), 'Unknown. Read the messages above.')}")
+    console.print(MODEL_HELP)
+    console.print("OpenExec did not save a report, a decision or a memory for this run.")
+    raise typer.Exit(1)
+
+
 # ==============================
 # Main Simulation Command
 # ==============================
@@ -617,6 +641,7 @@ def _run_simulation(
 
     try:
         final_results = orchestrator.run()
+        require_model_reports(final_results, state)
 
         # Priority 3: Store conversation
         memory_storage = cfg.get("memory", {}).get("enabled", True) and not no_memory
@@ -665,6 +690,8 @@ def _run_simulation(
             console.print("Tip: add --research (web+KB grounding) or --teams "
                           "(sub-agent deliberation) for deeper analysis.")
 
+    except typer.Exit:
+        raise
     except Exception as e:
         console.print(f"\nERROR: Simulation failed: {e}")
         import traceback
@@ -1552,11 +1579,18 @@ def batch(
 
     console.print(f"Running {len(prompts)} simulations")
 
+    failed = []
     for i, prompt in enumerate(prompts, 1):
         console.print(f"\nSimulation {i}/{len(prompts)}")
         console.print(f"Prompt: {prompt}\n")
-        _run_simulation(prompt=prompt, output=f"batch_{i}_{Path(prompt).stem[:20]}.md")
+        try:
+            _run_simulation(prompt=prompt, output=f"batch_{i}_{Path(prompt).stem[:20]}.md")
+        except typer.Exit:
+            failed.append(str(i))
 
+    if failed:
+        console.print(f"\nERROR: {len(failed)} of {len(prompts)} simulations failed: {', '.join(failed)}")
+        raise typer.Exit(1)
     console.print(f"\n-> Batch complete: {len(prompts)} simulations")
 
 

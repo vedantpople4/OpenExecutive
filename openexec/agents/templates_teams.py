@@ -1,4 +1,5 @@
 from .interface import AgentReport
+from .templates_base import failure_cause
 from openexec.ai.client import AIClient
 from openexec.ai.prompts import get_agent_system_prompt
 
@@ -43,6 +44,7 @@ class TeamMemberTemplate:
                 summary=f"Specialist analysis could not be generated for {self.agent_name}.",
                 round_number=0,
                 alignment_score=0.5,
+                reasoning={"failure_cause": failure_cause(e)},
                 is_fallback=True,
             )
 

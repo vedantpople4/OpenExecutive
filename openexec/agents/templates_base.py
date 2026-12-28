@@ -5,10 +5,28 @@ fallback paths used to be copy-pasted four times)."""
 
 from typing import TYPE_CHECKING, Dict
 
+import requests
+
 from .interface import AgentReport
 
 if TYPE_CHECKING:
     from openexec.orchestrator import SimulationState
+
+
+def failure_cause(error: Exception) -> str:
+    """Tell the user why a model call failed.
+
+    Do not add the text of the error: it can contain the question or the model reply.
+    """
+    # The provider raises RuntimeError while it handles the request error.
+    cause = (isinstance(error, RuntimeError) and error.__context__) or error
+    if isinstance(cause, requests.Timeout):
+        return "The model did not answer before the timeout."
+    if isinstance(cause, requests.ConnectionError):
+        return "OpenExec could not connect to the model server."
+    if isinstance(cause, requests.HTTPError) and cause.response is not None:
+        return f"The model server answered with HTTP status {cause.response.status_code}."
+    return f"OpenExec did not get a reply that it can use ({type(cause).__name__})."
 
 
 class AgentTemplate:
@@ -27,6 +45,7 @@ class AgentTemplate:
     fallback_focus_areas: list[str] = []
     fallback_recommendations: list[str] = []
     fallback_risks: list[str] = []
+    failure_cause = ""
 
     def __init__(self):
         """Initialize CXO agent with AI client, falling back to hardcoded."""
@@ -39,6 +58,7 @@ class AgentTemplate:
             print(f"Warning: AI client initialization failed: {e}")
             print("Falling back to hardcoded analysis.")
             self.use_ai = False
+            self.failure_cause = f"The AI client did not start ({type(e).__name__})."
 
     # ------------------------------------------------------------------
     # Per-role fallback content hooks
@@ -61,6 +81,7 @@ class AgentTemplate:
             reasoning={
                 "data_used": list(state.data_corpus.keys()),
                 "focus_areas": self.fallback_focus_areas,
+                "failure_cause": self.failure_cause,
             },
             is_fallback=True,
         )
@@ -93,6 +114,7 @@ class AgentTemplate:
 
                 return AgentReport.from_llm_response(self.name, response_data)
             except Exception as e:
+                self.failure_cause = failure_cause(e)
                 print(f"AI analysis failed: {e}")
                 print("Falling back to hardcoded analysis.")
 
