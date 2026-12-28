@@ -229,12 +229,12 @@ def run(
     no_memory: bool = typer.Option(
         False,
         "--no-memory",
-        help="Disable memory context injection"
+        help="Do not use past decisions, and do not store this run in memory"
     ),
     no_feedback: bool = typer.Option(
         False,
         "--no-feedback",
-        help="Disable storing in feedback system"
+        help="Do not store this run in memory (past decisions are still used)"
     ),
     agents: Optional[str] = typer.Option(
         None,
@@ -849,7 +849,7 @@ def history(
         console.print(SEPARATOR)
         console.print(describe_decision(decision["record"], index=i, total=len(decisions)))
     console.print(SEPARATOR)
-    console.print("\nUse 'openexec compare 1 2' to diff two runs, "
+    console.print("\nUse 'openexec compare 2 1' to diff two runs, "
                   "or 'openexec review <ref>' to open one decision.")
 
 
@@ -1294,7 +1294,7 @@ def quick(
 
         default - standard run
 
-        fast    - skip memory context injection and feedback storage, for speed
+        fast    - do not use past decisions or store the run in memory
 
         deep    - enable --research and --teams for deeper analysis
     """
@@ -1323,13 +1323,14 @@ def compare(
     risks, and per-agent alignment deltas.
 
     References accept a decision file path, a timestamp like 20260731_175932,
-    or a 1-based index into the decision log (1 = most recent).
+    or a 1-based index into the decision log (1 = most recent). Give the older
+    run first: the output shows the change from FIRST to SECOND.
 
     Examples:
 
-        openexec compare 1 2          # two most recent runs
+        openexec compare 2 1          # two most recent runs
 
-        openexec compare 2 20260701_100000
+        openexec compare 20260701_100000 1
     """
     try:
         old = load_decision(first)
@@ -1488,7 +1489,7 @@ def demo(
 @app.command()
 def render(
     decision_ref: str = typer.Argument("1", help="Decision reference (path, timestamp, or 1-based index)"),
-    output: Optional[str] = typer.Option(None, "-o", "--output", help="Output HTML file (default: decision_<ref>.html)")
+    output: Optional[str] = typer.Option(None, "-o", "--output", help="Output HTML file (default: decision_<timestamp>.html)")
 ):
     """Render a stored decision as a standalone, board-ready HTML page."""
     try:

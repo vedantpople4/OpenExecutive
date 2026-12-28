@@ -29,7 +29,7 @@ class AgentReport:
 
 ### 4. CLI Entry Point (`src/main.py`)
 ```bash
-python -m openexec run --prompt "..." --data-dir ./data
+python -m openexec run "..." --data-dir ./data
 ```
 
 ## Scalability Design
