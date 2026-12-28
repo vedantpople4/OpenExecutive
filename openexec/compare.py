@@ -33,8 +33,8 @@ def load_decision(ref: Any, log_dir: str = "decisions") -> Dict[str, Any]:
 
     path = Path(ref)
     if not path.is_absolute():
-        candidates = [Path(log_dir) / path, Path(log_dir) / f"decision_{path.name}.json"]
-        path = next((c for c in candidates if c.exists()), None)
+        candidates = [Path(log_dir) / path, Path(log_dir) / f"decision_{path.name}.json", path]
+        path = next((c for c in candidates if c.is_file()), None)
     if path is None or not path.exists():
         # bare timestamp: refresh prefix match
         matches = sorted(Path(log_dir).glob(f"decision_{ref}*.json"))
