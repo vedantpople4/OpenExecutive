@@ -321,8 +321,9 @@ database.
   `decisions` holds the full message.
 - `RuntimeError <- HTTPError 401` in the output of a run is an error from the model
   provider. The run continues with stub reports, so its status is `completed`.
-- The logs have no question, answer, email, token or search text, because they stay
-  after a user deletes a decision. Keep this rule when you add a log line.
+- The API and web logs must not contain a question, answer, email, token or search
+  text, because they stay after a user deletes a decision. Keep this rule when you add
+  a log line.
 
 Each container keeps at most 50 MB of logs. An update replaces the container and
 deletes its logs. If you need them, save them first:
@@ -340,7 +341,7 @@ in old files, so delete them on a schedule.**
 ### Make a backup
 
 ```bash
-cd /opt/openexec && umask 077 && mkdir -p ~/openexec-backups
+cd /opt/openexec && mkdir -p -m 700 ~/openexec-backups
 
 # The major version of your Supabase database. pg_dump must not be older than it.
 docker run --rm --env-file .env postgres:17 sh -c 'psql "$DATABASE_URL" -Atc "show server_version"'
@@ -359,17 +360,18 @@ decisions.
 ### Do a restore test
 
 This uses a temporary database on the server. It does not connect to Supabase.
-Use the same shell, because the commands need `PG` and `FILE`.
 
 ```bash
+PG=17   # the same version as the backup
+FILE=~/openexec-backups/openexec-$(date +%F).dump   # change this for an older file
 docker run -d --name restore-test -e POSTGRES_PASSWORD=test postgres:$PG
 until docker exec restore-test pg_isready -q -h 127.0.0.1; do sleep 1; done
 
-# Two things that the backup refers to and does not contain.
-docker exec restore-test psql -U postgres -c 'create schema auth' \
-  -c 'create function public.handle_new_user() returns trigger language plpgsql as $$begin return new; end$$'
-docker exec -i restore-test pg_restore -U postgres -d postgres \
-  --no-owner --no-privileges --exit-on-error < "$FILE" && echo "Restore complete"
+# Tables and rows only. The indexes and triggers can need parts of Supabase that a
+# plain Postgres does not have.
+docker exec restore-test psql -U postgres -c 'create schema auth'
+docker exec -i restore-test pg_restore -U postgres -d postgres --section=pre-data \
+  --section=data --no-owner --no-privileges --exit-on-error < "$FILE" && echo "Restore complete"
 
 docker exec restore-test psql -U postgres -c "select
   (select count(*) from auth.users) users,
@@ -390,7 +392,8 @@ backup, and the counts agree with the Supabase table editor.
 **WARNING: Restore only into a new, empty Supabase project. Do not restore over the
 live database.**
 
-1. Create the project. Do steps 5 and 7 again with its values. In
+1. Create the project. Do steps 5 and 7 again with its values, but replace the old
+   lines in `.env`. Make sure that `DATABASE_URL` contains the new project ref. In
    `docker-compose.yml`, add `SUPABASE_JWKS_URL` to the `api` environment, with the
    value `https://<new-ref>.supabase.co/auth/v1/.well-known/jwks.json`.
 2. If you use `backend/scripts/supabase_profiles.sql`, run it in the SQL editor.
@@ -398,6 +401,9 @@ live database.**
    changes nothing if it fails.
 
    ```bash
+   cd /opt/openexec
+   PG=17   # the same version as the backup
+   FILE=~/openexec-backups/openexec-<date>.dump
    for part in "-n auth -t users" "-n auth -t identities" "-n public"; do
      docker run --rm -i --env-file .env -e PART="$part" postgres:$PG sh -c \
        'pg_restore --data-only --no-owner --single-transaction --exit-on-error $PART -d "$DATABASE_URL"' \
