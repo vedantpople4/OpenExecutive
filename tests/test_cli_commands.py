@@ -431,6 +431,9 @@ class TestRun:
     @pytest.mark.parametrize("args, message", [
         (["-w", "bad=0.5"], "Invalid agent name"), (["-w", "cfo=x"], "Invalid weight value"),
         (["-w", "cfo=2"], "between 0.0 and 1.0"), (["-w", "cfo=-0.5"], "between 0.0 and 1.0"),
+        (["-a", "foo"], "Invalid --assume value: 'foo'"), (["-a", "=5"], "Invalid --assume value"),
+        (["-w", "cfo"], "Invalid --weight value: 'cfo'"),
+        (["-a", "foo", "--dry-run"], "Invalid --assume value"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):

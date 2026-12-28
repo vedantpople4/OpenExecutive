@@ -377,6 +377,13 @@ def _run_simulation(
         console.print("ERROR: Prompt was empty after sanitization")
         raise typer.Exit(1)
 
+    for option, example, items in (("--assume", "growth=5%", assume), ("--weight", "cfo=0.5", weight)):
+        for item in items or []:
+            key, equals, _ = item.partition("=")
+            if not equals or not key.strip():
+                console.print(f"ERROR: Invalid {option} value: {item!r}. Use key=value, for example {option} {example}")
+                raise typer.Exit(1)
+
     if dry_run:
         # No settings.json, output dir, or state/orchestrator setup needed --
         # this is pure arithmetic over which agents/modes were requested.
@@ -513,33 +520,31 @@ def _run_simulation(
     # Parse assumptions
     if assume:
         for item in assume:
-            if "=" in item:
-                key, value = item.split("=", 1)
-                state.assumptions[key.strip()] = value.strip()
-                console.print(f"=> Assumption: {key.strip()} = {value.strip()}")
+            key, value = item.split("=", 1)
+            state.assumptions[key.strip()] = value.strip()
+            console.print(f"=> Assumption: {key.strip()} = {value.strip()}")
         console.print("=> Counterfactual mode enabled")
 
     # Parse agent weights for multi-objective optimization
     VALID_AGENTS = {"ceo", "cfo", "cto", "cmo"}
     if weight:
         for item in weight:
-            if "=" in item:
-                key, value = item.split("=", 1)
-                agent = key.strip().lower()
-                if agent not in VALID_AGENTS:
-                    console.print(f"ERROR: Invalid agent name '{agent}'. Valid agents: {', '.join(sorted(VALID_AGENTS))}")
+            key, value = item.split("=", 1)
+            agent = key.strip().lower()
+            if agent not in VALID_AGENTS:
+                console.print(f"ERROR: Invalid agent name '{agent}'. Valid agents: {', '.join(sorted(VALID_AGENTS))}")
+                sys.exit(1)
+            try:
+                weight_val = float(value.strip())
+                if 0.0 <= weight_val <= 1.0:
+                    state.agent_weights[agent] = weight_val
+                    console.print(f"=> Weight: {agent} = {weight_val}")
+                else:
+                    console.print(f"ERROR: Weight must be between 0.0 and 1.0: {item}")
                     sys.exit(1)
-                try:
-                    weight_val = float(value.strip())
-                    if 0.0 <= weight_val <= 1.0:
-                        state.agent_weights[agent] = weight_val
-                        console.print(f"=> Weight: {agent} = {weight_val}")
-                    else:
-                        console.print(f"ERROR: Weight must be between 0.0 and 1.0: {item}")
-                        sys.exit(1)
-                except ValueError:
-                    console.print(f"ERROR: Invalid weight value: {item}")
-                    sys.exit(1)
+            except ValueError:
+                console.print(f"ERROR: Invalid weight value: {item}")
+                sys.exit(1)
         console.print("=> Multi-objective optimization enabled")
 
     # Close the feedback loop: when the user gave no explicit weights, derive
