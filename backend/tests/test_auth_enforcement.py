@@ -67,8 +67,18 @@ def test_cannot_stop_another_users_decision(client, other_user_client, monkeypat
     monkeypatch.setattr(orchestration, "run_deliberation", lambda *args, **kwargs: None)
     run_id = _submit(client, "Should we open an office in Berlin?").json()["runId"]
 
-    response = other_user_client.post(f"/decisions/{run_id}/stop")
-    assert response.status_code == 404
+    # The 404 alone is not proof: the run's worker watches this event, and the
+    # route once set it before it looked at who owns the run.
+    cancel_event = orchestration._register_cancel_event(run_id)
+    try:
+        response = other_user_client.post(f"/decisions/{run_id}/stop")
+        assert response.status_code == 404
+        assert not cancel_event.is_set()
+
+        assert client.post(f"/decisions/{run_id}/stop").status_code == 200
+        assert cancel_event.is_set()
+    finally:
+        orchestration._unregister_cancel_event(run_id)
 
 
 def test_cannot_compare_a_decision_that_belongs_to_someone_else(

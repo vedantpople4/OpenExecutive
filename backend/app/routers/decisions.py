@@ -99,6 +99,11 @@ def delete_decision(run_id: str, user_id: str = Depends(get_current_user)) -> No
 
 @router.post("/decisions/{run_id}/stop", dependencies=[Depends(verify_origin)])
 def stop_decision(run_id: str, user_id: str = Depends(get_current_user)) -> dict[str, str]:
+    # Before the signal: request_cancel knows run ids, not owners, so without
+    # this check a user could stop another user's run.
+    if repo.get_owned_decision(run_id, user_id) is None:
+        raise HTTPException(status_code=404, detail=f"Decision not found: {run_id}")
+
     # Ordering is load-bearing: signal the worker BEFORE flipping status. The
     # worker picks save_partial_decision vs complete_decision by reading this
     # event, so if the status write landed first and the worker still saw an
