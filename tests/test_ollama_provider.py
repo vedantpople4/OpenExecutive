@@ -201,3 +201,24 @@ def test_complete_raises_on_reasoning_only_response():
         with pytest.raises(RuntimeError) as exc_info:
             provider.complete("Hello!")
         assert "no 'content'" in str(exc_info.value)
+
+
+@pytest.mark.parametrize("status, waits", [
+    (401, []), (402, []), (403, []), (404, []),
+    (400, [1, 2]), (408, [1, 2]), (429, [1, 2]), (500, [1, 2]), (503, [1, 2]),
+])
+def test_complete_tries_again_only_if_that_can_help(status, waits):
+    from unittest.mock import patch
+    import requests
+
+    # A real response: it is false in a condition when the status is an error.
+    response = requests.Response()
+    response.status_code = status
+
+    with patch("openexec.ai.ollama_provider.requests.post", return_value=response) as post, \
+            patch("time.sleep") as sleep, pytest.raises(RuntimeError) as error:
+        OllamaProvider({"base_url": "http://llm.test"}).complete("Hello!")
+
+    assert [call.args[0] for call in sleep.call_args_list] == waits
+    assert post.call_count == len(waits) + 1
+    assert f"after {post.call_count} attempts" in str(error.value)
