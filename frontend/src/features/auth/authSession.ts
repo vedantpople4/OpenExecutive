@@ -52,7 +52,9 @@ export interface AuthSessionHandle {
   readonly store: StoreApi<AuthSession>
   start: () => void
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<void>
+  /** `confirmEmail` is true when no session follows until the visitor opens the link in an email.
+   * Supabase gives the same answer for an address that already has a confirmed account. */
+  signUp: (email: string, password: string) => Promise<{ readonly confirmEmail: boolean }>
   /** Starts the provider's redirect flow. Resolves just before the browser navigates away; the
    * session arrives on the return trip through the same onAuthStateChange path as a password
    * sign-in. */
@@ -254,8 +256,9 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     },
 
     async signUp(email, password) {
-      const { error } = await deps.getSupabaseClient().auth.signUp({ email, password })
+      const { data, error } = await deps.getSupabaseClient().auth.signUp({ email, password })
       if (error) throw new Error(error.message)
+      return { confirmEmail: data.session === null }
     },
 
     async signInWithOAuth(provider) {

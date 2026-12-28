@@ -38,11 +38,13 @@ export function LoginPage() {
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
   const [resetSentTo, setResetSentTo] = useState<string | null>(null)
+  const [confirmSentTo, setConfirmSentTo] = useState<string | null>(null)
 
   function switchTo(next: typeof mode) {
     setMode(next)
     setFormError(null)
     setResetSentTo(null)
+    setConfirmSentTo(null)
   }
 
   async function handleSubmit(event: FormEvent) {
@@ -50,6 +52,7 @@ export function LoginPage() {
     setSubmitting(true)
     setFormError(null)
     setResetSentTo(null)
+    setConfirmSentTo(null)
     try {
       if (mode === 'reset') {
         await authSession.requestPasswordReset(email)
@@ -57,7 +60,8 @@ export function LoginPage() {
       } else if (mode === 'signIn') {
         await authSession.signIn(email, password)
       } else {
-        await authSession.signUp(email, password)
+        const { confirmEmail } = await authSession.signUp(email, password)
+        if (confirmEmail) setConfirmSentTo(email)
       }
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong.')
@@ -132,6 +136,12 @@ export function LoginPage() {
         {resetSentTo && (
           <p className="login-form__notice" role="status">
             If {resetSentTo} has an account, a reset link is on its way. Check your spam folder too.
+          </p>
+        )}
+        {confirmSentTo && (
+          <p className="login-form__notice" role="status">
+            Check your email to finish signing up. If {confirmSentTo} is new here, a confirmation link
+            is on its way. Check your spam folder too. If you already have an account, sign in instead.
           </p>
         )}
         {formError && (
