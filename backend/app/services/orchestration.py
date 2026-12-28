@@ -12,7 +12,7 @@ from typing import Any
 from openexec.agents import DEFAULT_AGENTS, registry
 from openexec.ai.live_output import watch_output
 from openexec.orchestrator import Orchestrator, SimulationState
-from openexec.utils import extract_action_items
+from openexec.utils import extract_action_items, sanitize_prompt
 
 from app.repositories import decisions as decisions_repo
 from app.services.orchestration_events import BackendEventSink
@@ -93,6 +93,10 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                 # save and status is already 'stopped'.
                 return
             try:
+                # Only the model sees the filtered text. The stored question stays
+                # as the user wrote it. This filter is weak: it removes known
+                # phrases and does not stop a determined attempt.
+                prompt = sanitize_prompt(prompt)
                 state = SimulationState(
                     simulation_id=run_id,
                     core_prompt=prompt,

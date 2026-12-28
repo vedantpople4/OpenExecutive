@@ -71,7 +71,7 @@ def _reset_tables(database_url, monkeypatch):
     # CASCADE because events references decisions; RESTART IDENTITY is a no-op
     # here (no sequences) but keeps the statement correct if one is ever added.
     with db.connection() as conn:
-        conn.execute("TRUNCATE decisions, events RESTART IDENTITY CASCADE")
+        conn.execute("TRUNCATE decisions, events, run_starts RESTART IDENTITY CASCADE")
 
 
 @pytest.fixture

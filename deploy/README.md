@@ -251,6 +251,15 @@ serverless platform.
 **One deliberation at a time.** `_run_lock` serialises runs process-wide, so a
 second submission queues behind the first for its full 5–10 minutes.
 
+**Limits.** By default a user can have 3 deliberations in progress and start 20
+in 24 hours, and all users together can start 100. `.env.example` lists the
+variables. They limit how many deliberations start. They do not limit the rate
+of other requests, and they do not replace a spend cap at the model provider.
+
+**Database access.** `schema.sql` enables row level security with no policies,
+so the public anon key cannot read decisions through Supabase's own API. The
+OpenExec API connects as the owner of the tables and is not affected.
+
 **The SSE stream sends a keepalive every 30s.** Cloudflare closes a proxied
 connection idle for 100 seconds with a 524, and that ceiling is not adjustable
 below Enterprise. Since the gap between two events is just an LLM call running
@@ -261,8 +270,13 @@ against `_HEARTBEAT_SECONDS`.
 **Updating:**
 
 ```bash
-cd /opt/openexec && git pull && deploy/wait-for-idle.sh && docker compose up -d --build
+cd /opt/openexec && git pull && docker compose build \
+  && docker compose run --rm api python -m scripts.create_tables \
+  && deploy/wait-for-idle.sh && docker compose up -d
 ```
+
+The schema step is safe to repeat. Do not skip it: a new version can need a
+table that the old one did not have, and then every submit fails.
 
 A restart kills any deliberation in progress, so `wait-for-idle.sh` holds the
 deploy until none is running (up to 15 minutes, then it exits non-zero and

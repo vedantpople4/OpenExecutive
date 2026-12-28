@@ -5,7 +5,11 @@ with real content until the deferred LLM-orchestration phase writes them."""
 
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field
+from openexec.agents import DEFAULT_AGENTS
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# frontend/src/features/chat/PromptInput.tsx shows the same limit before submit.
+MAX_PROMPT_LENGTH = 10_000
 
 
 class ActionItem(BaseModel):
@@ -75,6 +79,27 @@ class SubmitDecisionRequest(BaseModel):
     agents: list[str]
     team_mode_enabled: bool = Field(alias="teamModeEnabled")
     parent_run_id: str | None = Field(default=None, alias="parentRunId")
+
+    @field_validator("prompt")
+    @classmethod
+    def _check_prompt(cls, value: str) -> str:
+        # Postgres text cannot store NUL.
+        value = value.replace("\x00", "").strip()
+        if not value:
+            raise ValueError("The question is empty.")
+        if len(value) > MAX_PROMPT_LENGTH:
+            raise ValueError(f"The question is longer than {MAX_PROMPT_LENGTH} characters.")
+        return value
+
+    @field_validator("agents")
+    @classmethod
+    def _check_agents(cls, value: list[str]) -> list[str]:
+        """Each entry costs model calls, so no repeats and no unknown names.
+        An empty list still means the whole board."""
+        unknown = set(value) - set(DEFAULT_AGENTS)
+        if unknown:
+            raise ValueError("Unknown agent.")
+        return list(dict.fromkeys(value))
 
 
 class SubmitDecisionResponse(BaseModel):

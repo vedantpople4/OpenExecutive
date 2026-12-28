@@ -38,6 +38,11 @@ services:
       # Signs the session cookie. Unset, every container start picks a new
       # random secret and signs everybody out.
       OPENEXEC_SESSION_SECRET: ${OPENEXEC_SESSION_SECRET:?set OPENEXEC_SESSION_SECRET in .env}
+      # Caps on starting deliberations; each one is 5-26 model calls. See .env.example.
+      OPENEXEC_MAX_ACTIVE_RUNS_PER_USER: ${OPENEXEC_MAX_ACTIVE_RUNS_PER_USER:-3}
+      OPENEXEC_MAX_DAILY_RUNS_PER_USER: ${OPENEXEC_MAX_DAILY_RUNS_PER_USER:-20}
+      OPENEXEC_MAX_DAILY_RUNS_TOTAL: ${OPENEXEC_MAX_DAILY_RUNS_TOTAL:-100}
+      OPENEXEC_MAX_QUEUED_RUNS: ${OPENEXEC_MAX_QUEUED_RUNS:-15}
     volumes:
       # The LLM credentials. Mounted read-only, never baked into the image
       # (.dockerignore excludes settings.json from the build context).

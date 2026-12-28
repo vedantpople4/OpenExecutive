@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.auth import get_current_user, verify_origin
+from app.config import get_settings
 from app.models.decisions import (
     DecisionDetail,
     DecisionListResponse,
@@ -32,13 +33,22 @@ def submit_decision(
     ):
         raise HTTPException(status_code=404, detail=f"parentRunId not found: {request.parent_run_id}")
 
-    run_id = repo.create_decision(
-        prompt=request.prompt,
-        agents=request.agents,
-        team_mode_enabled=request.team_mode_enabled,
-        parent_run_id=request.parent_run_id,
-        user_id=user_id,
-    )
+    limits = get_settings().run_limits
+    if len(orchestration.held_run_ids()) >= limits.max_queued:
+        raise HTTPException(
+            status_code=429, detail="The board has too many questions in the queue. Try again later."
+        )
+    try:
+        run_id = repo.create_decision(
+            prompt=request.prompt,
+            agents=request.agents,
+            team_mode_enabled=request.team_mode_enabled,
+            parent_run_id=request.parent_run_id,
+            user_id=user_id,
+            limits=limits,
+        )
+    except repo.RunLimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     background_tasks.add_task(
         orchestration.run_deliberation,
         run_id,
@@ -99,6 +109,11 @@ def delete_decision(run_id: str, user_id: str = Depends(get_current_user)) -> No
 
 @router.post("/decisions/{run_id}/stop", dependencies=[Depends(verify_origin)])
 def stop_decision(run_id: str, user_id: str = Depends(get_current_user)) -> dict[str, str]:
+    # Before the signal: request_cancel knows run ids, not owners, so without
+    # this check a user could stop another user's run.
+    if repo.get_owned_decision(run_id, user_id) is None:
+        raise HTTPException(status_code=404, detail=f"Decision not found: {run_id}")
+
     # Ordering is load-bearing: signal the worker BEFORE flipping status. The
     # worker picks save_partial_decision vs complete_decision by reading this
     # event, so if the status write landed first and the worker still saw an

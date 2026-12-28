@@ -82,3 +82,29 @@ def test_events_cascade_on_decision_delete(client):
             "SELECT count(*) AS n FROM events WHERE aggregate_id = 'run-x'"
         ).fetchone()
     assert remaining["n"] == 0
+
+
+def test_row_level_security_hides_every_table_from_other_roles(client):
+    """Supabase gives its public roles access to tables in `public`. This role
+    stands in for them, because they do not exist in a plain Postgres. The
+    default test role is a superuser, which row level security never affects."""
+    with connection() as conn:
+        tables = [
+            r["tablename"]
+            for r in conn.execute(
+                "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+            ).fetchall()
+        ]
+        assert {"decisions", "events", "run_starts"} <= set(tables)
+        conn.execute("INSERT INTO decisions (id, status, prompt) VALUES ('r', 'completed', 'p')")
+        conn.execute("INSERT INTO events (aggregate_id, sk) VALUES ('r', '1')")
+        conn.execute("INSERT INTO run_starts (user_id) VALUES ('u')")
+        conn.execute("CREATE ROLE rls_probe")
+        conn.execute("GRANT USAGE ON SCHEMA public TO rls_probe")
+        conn.execute("GRANT SELECT ON ALL TABLES IN SCHEMA public TO rls_probe")
+        conn.execute("SET LOCAL ROLE rls_probe")
+        visible = {
+            t: conn.execute(f'SELECT count(*) AS n FROM "{t}"').fetchone()["n"] for t in tables
+        }
+        conn.rollback()
+    assert visible == dict.fromkeys(tables, 0)

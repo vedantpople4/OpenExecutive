@@ -69,6 +69,26 @@ describe('request routing', () => {
   })
 })
 
+describe('a refused submit', () => {
+  const request = { prompt: 'q', agents: [], teamModeEnabled: false }
+
+  it('gives the reason that the server wrote', async () => {
+    fetchMock.mockResolvedValue(Response.json({ detail: 'Try again later.' }, { status: 429 }))
+    await expect(api.submitPrompt(request)).rejects.toMatchObject({
+      status: 429,
+      message: 'Try again later.',
+    })
+  })
+
+  it('does not show a list of field errors as the reason', async () => {
+    fetchMock.mockResolvedValue(Response.json({ detail: [{ msg: 'x' }] }, { status: 422 }))
+    await expect(api.submitPrompt(request)).rejects.toMatchObject({
+      status: 422,
+      message: expect.stringContaining('POST /decisions failed: 422'),
+    })
+  })
+})
+
 describe('deleteDecision', () => {
   it('accepts an empty 204', async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }))

@@ -1,5 +1,7 @@
 """Tests for openexec/utils.py — utility functions."""
 
+import pytest
+
 from openexec.utils import extract_action_items, sanitize_prompt
 
 
@@ -250,6 +252,15 @@ class TestSanitizePrompt:
         result = sanitize_prompt(prompt)
         assert "onclick=" not in result.lower()
         assert "[FILTERED]" in result
+
+    @pytest.mark.parametrize("prompt", [
+        "Is a conversion = 3% good?",
+        "Assume online = 40% of sales.",
+        'Set region="EU" and compare.',
+    ])
+    def test_business_text_with_equals_signs_is_kept(self, prompt):
+        """The event handler pattern once matched the end of ordinary words."""
+        assert sanitize_prompt(prompt) == prompt
 
     def test_ignore_instructions_filtering(self):
         """Ignore instructions patterns should be filtered."""
