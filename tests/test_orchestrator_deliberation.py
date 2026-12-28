@@ -164,3 +164,21 @@ class TestDeliberationCancellation:
             orch.run_deliberation()
 
         call_agent.assert_not_called()
+
+
+class TestPastDecisionsContext:
+    def test_the_retry_with_a_simplified_prompt_keeps_it(self):
+        state = SimulationState(core_prompt="What about Japan?", past_decisions_context="We entered Korea.")
+        prompts = []
+
+        def fail_once(prompt, **kwargs):
+            prompts.append(prompt)
+            if len(prompts) == 1:
+                raise ValueError
+            return {"title": "CMO view"}
+
+        orch = DeliberationOrchestrator(state, Mock())
+        orch._ai_clients["cmo"] = Mock(complete_json_with_retry=fail_once)
+
+        assert not orch._call_agent("cmo", 3).is_fallback
+        assert ["We entered Korea." in prompt for prompt in prompts] == [True, True]
