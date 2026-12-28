@@ -171,6 +171,16 @@ def require_output_dir(path: str) -> None:
         raise typer.Exit(1)
 
 
+def refuse_html_report_name(path: str) -> None:
+    """Exit if the HTML report would replace the Markdown report."""
+    # lower(): x.HTML and x.html are the same file on macOS and Windows.
+    if Path(path).suffix.lower() == ".html":
+        console.print(f"ERROR: The Markdown report and the HTML report cannot both use the name {path}")
+        console.print(f"Use -o {Path(path).with_suffix('.md')}. "
+                      f"The HTML report then goes to {Path(path).with_suffix('.html')}.")
+        raise typer.Exit(1)
+
+
 def require_settings() -> None:
     """Exit with a clear message if the settings file that the engine reads does not exist."""
     settings_path = resolve_settings_path()
@@ -530,6 +540,8 @@ def _run_simulation(
     require_settings()
 
     require_output_dir(output)
+    if html:
+        refuse_html_report_name(output)
     if summary:
         require_output_dir(summary)
 
@@ -1500,6 +1512,8 @@ def demo(
 
     md_path = output or "demo_board_report.md"
     require_output_dir(md_path)
+    if html_out:
+        refuse_html_report_name(md_path)
 
     print_section("Demo Simulation (canned data, no LLM)",
                   "Decision: Should we build an internal platform or integrate with a partner?")

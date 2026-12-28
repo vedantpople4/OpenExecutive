@@ -483,6 +483,13 @@ class TestRun:
         for name in ("r.html", "r_summary.md", "r_actions.csv"):
             assert (sandbox / name).exists()
 
+    @pytest.mark.parametrize("command", [["run", PROMPT, "--html"], ["demo"]])
+    @pytest.mark.parametrize("name", ["r.html", "r.HTML"])
+    def test_html_does_not_replace_a_report_with_the_same_name(self, simulation, sandbox, command, name):
+        assert "Use -o r.md" in invoke(*command, "-o", name, code=1)
+        assert not (sandbox / name).exists()
+        assert simulation.states == []
+
     def test_unknown_export_format_stops_before_the_simulation(self, simulation):
         assert "Unknown export format: pdf" in invoke("run", PROMPT, "-e", "pdf", code=1)
         assert simulation.states == []
