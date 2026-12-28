@@ -1,4 +1,5 @@
 from openexec.ai.json_utils import JSONPipeline
+from openexec.ai.errors import error_label
 from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
@@ -128,7 +129,7 @@ class OllamaProvider:
             listener(stage, text)
         except Exception as e:
             # Whoever is watching must not be able to spoil the reply.
-            print(f"[WARN] live output listener failed: {e}")
+            print(f"[WARN] live output listener failed: {error_label(e)}")
 
     def complete_json(self, prompt: str, system_prompt: Optional[str] = None, max_tokens: Optional[int] = None, temperature: Optional[float] = None) -> Dict[str, Any]:
         """Complete a prompt and parse the response as JSON."""

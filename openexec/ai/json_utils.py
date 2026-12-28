@@ -4,6 +4,8 @@ import json
 import re
 from typing import Any, Dict, Optional
 
+from openexec.ai.errors import UnreadableAnswer
+
 # Prose before the JSON. It can hold a flat array, such as "[1]" or "[note]".
 _PROSE = re.compile(r'''(?:[^\[{]|\[(?:"(?:\\.|[^"\\])*"|[^\[\]{}"])*\])*''', re.S)
 
@@ -54,7 +56,7 @@ class JSONPipeline:
 
         # Layer 4: self-correction
         if correct_fn is None:
-            raise ValueError(
+            raise UnreadableAnswer(
                 f"Failed to parse LLM response as JSON ({len(raw_text)} characters)."
             )
 
@@ -68,7 +70,7 @@ class JSONPipeline:
 
         # Callers print this error, and a server log must not keep what the model
         # wrote about a user's question.
-        raise ValueError(
+        raise UnreadableAnswer(
             f"Failed to parse LLM response as JSON after 4 layers "
             f"(original: {len(raw_text)} characters, last attempt: {len(broken)})."
         )

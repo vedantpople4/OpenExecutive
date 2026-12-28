@@ -4,6 +4,7 @@ import uuid
 from typing import TYPE_CHECKING, Any, Callable, Dict
 
 from openexec.agents.interface import AgentReport
+from openexec.ai.errors import error_label
 from openexec.cancellation import is_cancelled
 from openexec.events import (
     AgentReportGenerated,
@@ -245,7 +246,7 @@ class DeliberationOrchestrator:
                 if round_num == 1 and agent_name == "ceo":
                     self._consolidate_challenges(1, round_outputs)
             except Exception as e:
-                print(f"  [WARN] {agent_name.upper()} deliberation failed: {e}")
+                print(f"  [WARN] {agent_name.upper()} deliberation failed: {error_label(e)}")
 
         self.state.deliberation_outputs[round_num] = round_outputs
         self._emit_round_completed(round_num)
@@ -275,7 +276,7 @@ class DeliberationOrchestrator:
             if self.verbose:
                 self._dump_agent_report("ceo", 5, report)
         except Exception as e:
-            print(f"  [WARN] CEO synthesis failed: {e}")
+            print(f"  [WARN] CEO synthesis failed: {error_label(e)}")
         self._emit_round_completed(5)
 
     # ------------------------------------------------------------------
@@ -319,7 +320,7 @@ class DeliberationOrchestrator:
             return agent_report
 
         except Exception as e:
-            print(f"  [RETRY] Lean context failed for {agent_name} round {round_num}: {e}. Trying simplified prompt...")
+            print(f"  [RETRY] Lean context failed for {agent_name} round {round_num}: {error_label(e)}. Trying simplified prompt...")
 
             # Attempt 2: Simplified Context (Round 3+ only)
             if round_num >= 3:
@@ -351,7 +352,7 @@ class DeliberationOrchestrator:
                     agent_report.round_number = round_num
                     return agent_report
                 except Exception as e2:
-                    print(f"  [FAIL] Simplified prompt also failed for {agent_name} round {round_num}: {e2}")
+                    print(f"  [FAIL] Simplified prompt also failed for {agent_name} round {round_num}: {error_label(e2)}")
 
             print(f"  [FALLBACK] Final failure for {agent_name} round {round_num}. Using stub.")
             return self._hardcoded_deliberation_report(agent_name, round_num)
@@ -406,7 +407,7 @@ class DeliberationOrchestrator:
                 print(f"     [magenta]SCRIBE R{round_num}[/magenta]  {len(current_summary)}→{len(new_summary)} chars")
                 print(f"     excerpt: {new_summary[:240]}…")
         except Exception as e:
-            print(f"  [WARN] Scribe failed to update summary: {e}")
+            print(f"  [WARN] Scribe failed to update summary: {error_label(e)}")
 
     # ------------------------------------------------------------------
     # System prompt composition
@@ -452,7 +453,7 @@ class DeliberationOrchestrator:
             try:
                 self._get_ai_client(agent_name)
             except Exception as e:
-                print(f"[WARN] AI client unavailable for {agent_name}: {e}")
+                print(f"[WARN] AI client unavailable for {agent_name}: {error_label(e)}")
 
     # ------------------------------------------------------------------
     # Report conversion
