@@ -14,6 +14,7 @@ import os
 
 import pytest
 from fastapi.testclient import TestClient
+from openexec.agents import register_default_agents, registry
 
 from app import auth, db
 from app.main import app
@@ -111,3 +112,15 @@ def other_user_client(_reset_tables):
     name, value = _cookie_for(OTHER_USER_ID)
     c.cookies.set(name, value)
     yield c
+
+
+@pytest.fixture
+def fresh_agents(monkeypatch, tmp_path):
+    settings = tmp_path / "settings.json"
+    settings.write_text('{"ai": {"model": "stub"}}')
+    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", str(settings))
+    # The app registers these at startup, and keeps the instances. Fresh ones here
+    # read the settings above and do not reach other tests.
+    monkeypatch.setattr(registry, "_agents", {})
+    monkeypatch.setattr(registry, "_classes", {})
+    register_default_agents()
