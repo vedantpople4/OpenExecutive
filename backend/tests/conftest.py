@@ -30,9 +30,12 @@ DEFAULT_TEST_DSN = "postgresql://localhost:5432/openexec_test"
 # fixture instead of something per-test.
 TEST_USER_ID = "99999999-9999-9999-9999-999999999999"
 OTHER_USER_ID = "88888888-8888-8888-8888-888888888888"
+# The Supabase session behind each of the two cookies below.
+TEST_SESSION_ID = "99999999-0000-0000-0000-000000000001"
+OTHER_SESSION_ID = "88888888-0000-0000-0000-000000000001"
 
 
-def _cookie_for(user_id: str) -> tuple[str, str]:
+def _cookie_for(user_id: str, session_id: str | None = TEST_SESSION_ID) -> tuple[str, str]:
     """Builds a real, validly-signed session cookie the same way POST
     /auth/session does, via the public set_session_cookie helper -- so these
     tests exercise the same cookie format get_current_user actually verifies,
@@ -40,7 +43,7 @@ def _cookie_for(user_id: str) -> tuple[str, str]:
     from fastapi import Response
 
     response = Response()
-    auth.set_session_cookie(response, user_id)
+    auth.set_session_cookie(response, user_id, session_id)
     raw = response.headers["set-cookie"].split(f"{auth.get_settings().session_cookie_name}=", 1)[1]
     raw = raw.split(";", 1)[0]
     return auth.get_settings().session_cookie_name, raw
@@ -77,6 +80,29 @@ def _reset_tables(database_url, monkeypatch):
 
 
 @pytest.fixture
+def supabase_auth(_reset_tables):
+    """Supabase's auth schema is not in a plain Postgres. This has the parts that
+    the API reads, with one session for `client` and one for `other_user_client`."""
+    with db.connection() as conn:
+        conn.execute("CREATE SCHEMA auth")
+        conn.execute("CREATE TABLE auth.users (id uuid PRIMARY KEY)")
+        conn.execute(
+            """CREATE TABLE auth.sessions (
+                id uuid PRIMARY KEY,
+                user_id uuid NOT NULL REFERENCES auth.users ON DELETE CASCADE,
+                not_after timestamptz)"""
+        )
+        conn.execute("INSERT INTO auth.users VALUES (%s), (%s)", (TEST_USER_ID, OTHER_USER_ID))
+        conn.execute(
+            "INSERT INTO auth.sessions VALUES (%s, %s), (%s, %s)",
+            (TEST_SESSION_ID, TEST_USER_ID, OTHER_SESSION_ID, OTHER_USER_ID),
+        )
+    yield
+    with db.connection() as conn:
+        conn.execute("DROP SCHEMA auth CASCADE")
+
+
+@pytest.fixture
 def anon_client(_reset_tables):
     """No session cookie. The default `client` below carries one, since
     almost every existing test exercises one caller's own data and predates
@@ -110,7 +136,7 @@ def other_user_client(_reset_tables):
     separate TestClient/cookie jar from `client`, not the same one recookied,
     so both can be used in the same test simultaneously."""
     c = TestClient(app, headers={"Origin": _ALLOWED_ORIGIN})
-    name, value = _cookie_for(OTHER_USER_ID)
+    name, value = _cookie_for(OTHER_USER_ID, OTHER_SESSION_ID)
     c.cookies.set(name, value)
     yield c
 

@@ -7,9 +7,11 @@ from __future__ import annotations
 
 import asyncio
 import json
-from typing import Any, AsyncIterator
+import time
+from functools import partial
+from typing import Any, AsyncIterator, Callable
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app.auth import get_current_user
@@ -22,7 +24,8 @@ router = APIRouter()
 _TERMINAL_EVENT_TYPES = {"synthesis_completed", "error_occurred"}
 
 # Longest silence allowed on a live tail before we put a byte on the wire
-# anyway. Cloudflare closes a proxied connection that has been idle for 100s
+# anyway, and also the longest time that a stream continues after its session
+# ends. Cloudflare closes a proxied connection that has been idle for 100s
 # (HTTP 524) and that ceiling is fixed on every plan below Enterprise, so a
 # quiet stretch -- one slow specialist LLM call between two events -- would
 # otherwise kill the stream mid-deliberation. 30s leaves room to miss two
@@ -45,7 +48,9 @@ def to_wire_event(item: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-async def event_stream(run_id: str, is_running: bool) -> AsyncIterator[str]:
+async def event_stream(
+    run_id: str, is_running: bool, require_session: Callable[[], object]
+) -> AsyncIterator[str]:
     if not is_running:
         for item in events_repo.list_events(run_id):
             yield f"data: {json.dumps(to_wire_event(item))}\n\n"
@@ -67,10 +72,22 @@ async def event_stream(run_id: str, is_running: bool) -> AsyncIterator[str]:
             if item.get("type") in _TERMINAL_EVENT_TYPES:
                 return
 
+        next_check = time.monotonic() + _HEARTBEAT_SECONDS
         while True:
             try:
-                event = await asyncio.wait_for(queue.get(), timeout=_HEARTBEAT_SECONDS)
+                # A fixed time, not a new wait for each event, so that a busy
+                # stream also gets the check below.
+                event = await asyncio.wait_for(
+                    queue.get(), timeout=next_check - time.monotonic()
+                )
             except asyncio.TimeoutError:
+                try:
+                    await asyncio.to_thread(require_session)
+                except HTTPException:
+                    # The browser sees a dropped stream, asks for the decision,
+                    # and gets the 401 there.
+                    return
+                next_check = time.monotonic() + _HEARTBEAT_SECONDS
                 # An SSE comment frame. The spec has clients discard it, so no
                 # handler ever sees it, but every proxy in the path counts it
                 # as traffic and resets its idle timer.
@@ -86,7 +103,9 @@ async def event_stream(run_id: str, is_running: bool) -> AsyncIterator[str]:
 
 
 @router.get("/decisions/{run_id}/events")
-def stream_events(run_id: str, user_id: str = Depends(get_current_user)) -> StreamingResponse:
+def stream_events(
+    run_id: str, request: Request, user_id: str = Depends(get_current_user)
+) -> StreamingResponse:
     # The browser's EventSource cannot set an Authorization header, so this
     # route authenticates off the same cookie every other route does; nothing
     # SSE-specific about get_current_user. The dependency resolves and can
@@ -98,4 +117,7 @@ def stream_events(run_id: str, user_id: str = Depends(get_current_user)) -> Stre
         raise HTTPException(status_code=404, detail=f"Decision not found: {run_id}")
 
     is_running = decision.get("status") == "running"
-    return StreamingResponse(event_stream(run_id, is_running), media_type="text/event-stream")
+    return StreamingResponse(
+        event_stream(run_id, is_running, partial(get_current_user, request)),
+        media_type="text/event-stream",
+    )

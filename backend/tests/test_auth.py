@@ -209,7 +209,7 @@ def test_get_current_user_round_trips_through_the_cookie():
     from fastapi import Response
 
     response = Response()
-    auth.set_session_cookie(response, "22222222-2222-2222-2222-222222222222")
+    auth.set_session_cookie(response, "22222222-2222-2222-2222-222222222222", None)
     raw_cookie = response.headers["set-cookie"].split("oe_session=", 1)[1].split(";", 1)[0]
 
     from fastapi import Request
