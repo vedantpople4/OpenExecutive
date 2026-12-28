@@ -44,8 +44,7 @@ class JSONPipeline:
         # Layer 4: self-correction
         if correct_fn is None:
             raise ValueError(
-                f"Failed to parse LLM response as JSON.\n"
-                f"Original: {raw_text[:300]}"
+                f"Failed to parse LLM response as JSON ({len(raw_text)} characters)."
             )
 
         broken = fixed
@@ -61,10 +60,11 @@ class JSONPipeline:
                 return parsed
             broken = corrected_fixed
 
+        # Callers print this error, and a server log must not keep what the model
+        # wrote about a user's question.
         raise ValueError(
-            f"Failed to parse LLM response as JSON after 4 layers.\n"
-            f"Original (first 300 chars): {raw_text[:300]}\n"
-            f"Last attempted (first 300 chars): {broken[:300]}"
+            f"Failed to parse LLM response as JSON after 4 layers "
+            f"(original: {len(raw_text)} characters, last attempt: {len(broken)})."
         )
 
     def _preprocess(self, text: str) -> str:

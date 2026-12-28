@@ -39,10 +39,10 @@ class TestParse:
         assert pipeline.parse(raw) == expected
 
     @pytest.mark.parametrize("raw", ["", "no json here", '{"a": 1'])
-    def test_unparseable_text_raises_with_the_original(self, pipeline, raw):
+    def test_unparseable_text_raises_without_the_text(self, pipeline, raw):
         with pytest.raises(ValueError, match="Failed to parse") as exc_info:
             pipeline.parse(raw)
-        assert raw in str(exc_info.value)
+        assert str(exc_info.value).endswith(f"({len(raw)} characters).")
 
 
 class TestSelfCorrection:

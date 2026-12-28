@@ -90,8 +90,9 @@ class TestJsonCompletion:
 
     def test_raises_when_correction_also_fails(self, llm, post, method, system_prompt):
         post.side_effect = [reply("not json"), requests.ConnectionError("down")]
-        with pytest.raises(ValueError, match="Original.*not json"):
+        with pytest.raises(ValueError, match="after 4 layers .original: 8 characters") as error:
             getattr(llm, method)("q", system_prompt=system_prompt)
+        assert "not json" not in str(error.value)
 
 
 def test_max_attempts_counts_the_first_call(llm, post):
