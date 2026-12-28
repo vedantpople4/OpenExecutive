@@ -40,6 +40,20 @@ class TestParse:
         raw = '{"a": 1, // it\'s ok\n "b": 2} that\'s it'
         assert pipeline.parse(raw) == {"a": 1, "b": 2}
 
+    @pytest.mark.xfail(strict=True, reason="the parser starts at the first bracket")
+    def test_finds_the_object_after_a_bracket_in_prose(self, pipeline):
+        for prose in ("See [1]: ", "See [note]: ", 'Not ["x", "y"]: '):
+            assert pipeline.parse(prose + '{"a": 1}') == {"a": 1}
+
+    @pytest.mark.parametrize("raw", ['[{"a": 1}]', '["use {x}"]', '["a]", {"b": 1}]', "[]"])
+    def test_keeps_a_bare_array(self, pipeline, raw):
+        assert pipeline.parse(raw) == json.loads(raw)
+
+    @pytest.mark.parametrize("raw", ['{"a": {"b": 1}, "c": ', '[{"a": 1}, {"b": '])
+    def test_does_not_return_a_part_of_a_cut_reply(self, pipeline, raw):
+        with pytest.raises(ValueError):
+            pipeline.parse(raw)
+
     @pytest.mark.parametrize("raw", ["", "no json here", "3 options", '{"a": 1'])
     def test_unparseable_text_raises_without_the_text(self, pipeline, raw):
         with pytest.raises(ValueError, match="Failed to parse") as exc_info:
@@ -131,6 +145,17 @@ class TestStringValuesStayExact:
             "single-quoted-raw-whitespace", "escaped-emoji", "line-separator"])
     def test_string_values_are_not_changed(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
+
+    @pytest.mark.xfail(strict=True, reason="json5 drops the backslash of an unknown escape")
+    @pytest.mark.parametrize("raw, expected", [
+        (r'{"a": "C:\dir"}', r"C:\dir"),
+        (r'{"a": "C:\users\xampp\videos"}', r"C:\users\xampp\videos"),
+        (r"{'a': 'C:\dir'}", r"C:\dir"),
+        (r'{"a": "\d \\d \n \u0041 \x41 it\'s \"q\""}', '\\d \\d \n A A it\'s "q"'),
+        ('{// it\'s ok\n"a": "C:\\dir"}', r"C:\dir"),
+    ], ids=["path", "more-letters", "single-quotes", "valid-escapes", "comment"])
+    def test_an_invalid_escape_keeps_its_backslash(self, pipeline, raw, expected):
+        assert pipeline.parse(raw) == {"a": expected}
 
     @pytest.mark.parametrize("wrap", [AIClient, lambda provider: provider],
                              ids=["client", "provider"])
