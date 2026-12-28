@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { authSession, useAuthSession, type AuthSession, type OAuthProvider } from './authSession'
+import './AuthForm.css'
 import './LoginPage.css'
 
 function blockedMessage(session: AuthSession): string | null {
@@ -12,20 +13,48 @@ function blockedMessage(session: AuthSession): string | null {
   return null
 }
 
+function endedMessage(session: AuthSession): string | null {
+  if (session.kind !== 'signedOut') return null
+  switch (session.reason.code) {
+    case 'expired':
+      return 'Your session expired. Sign in again.'
+    case 'accountDeleted':
+      return 'Your account and all its data are deleted.'
+    case 'linkFailed':
+    case 'exchangeFailed':
+      return session.reason.message
+    default:
+      return null
+  }
+}
+
+const SUBMIT_LABEL = { signIn: 'Sign in', signUp: 'Create account', reset: 'Email me a reset link' }
+
 export function LoginPage() {
   const session = useAuthSession()
-  const [mode, setMode] = useState<'signIn' | 'signUp'>('signIn')
+  const [mode, setMode] = useState<'signIn' | 'signUp' | 'reset'>('signIn')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
+  const [resetSentTo, setResetSentTo] = useState<string | null>(null)
+
+  function switchTo(next: typeof mode) {
+    setMode(next)
+    setFormError(null)
+    setResetSentTo(null)
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setSubmitting(true)
     setFormError(null)
+    setResetSentTo(null)
     try {
-      if (mode === 'signIn') {
+      if (mode === 'reset') {
+        await authSession.requestPasswordReset(email)
+        setResetSentTo(email)
+      } else if (mode === 'signIn') {
         await authSession.signIn(email, password)
       } else {
         await authSession.signUp(email, password)
@@ -49,11 +78,11 @@ export function LoginPage() {
   }
 
   const notice = blockedMessage(session)
-  const expired = session.kind === 'signedOut' && session.reason.code === 'expired'
+  const ended = endedMessage(session)
 
   return (
     <main className="login-page">
-      <form className="login-form" onSubmit={handleSubmit}>
+      <form className="login-form auth-form" onSubmit={handleSubmit}>
         <h1>OpenExec</h1>
         <div className="login-form__providers">
           <button
@@ -76,33 +105,51 @@ export function LoginPage() {
             onChange={(e) => setEmail(e.target.value)}
           />
         </label>
-        <label>
-          Password
-          <input
-            type="password"
-            required
-            minLength={6}
-            autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        {mode !== 'reset' && (
+          <label>
+            Password
+            <input
+              type="password"
+              required
+              minLength={6}
+              autoComplete={mode === 'signIn' ? 'current-password' : 'new-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </label>
+        )}
+        {mode === 'signIn' && (
+          <button type="button" className="login-form__switch" onClick={() => switchTo('reset')}>
+            Forgot your password?
+          </button>
+        )}
         {notice && <p className="login-form__notice">{notice}</p>}
-        {expired && <p className="login-form__notice">Your session expired. Sign in again.</p>}
+        {ended && (
+          <p className="login-form__notice" role="status">
+            {ended}
+          </p>
+        )}
+        {resetSentTo && (
+          <p className="login-form__notice" role="status">
+            If {resetSentTo} has an account, a reset link is on its way. Check your spam folder too.
+          </p>
+        )}
         {formError && (
-          <p className="login-form__error" role="alert">
+          <p className="auth-form__error" role="alert">
             {formError}
           </p>
         )}
         <button type="submit" disabled={submitting || notice !== null}>
-          {submitting ? 'Please wait…' : mode === 'signIn' ? 'Sign in' : 'Create account'}
+          {submitting ? 'Please wait…' : SUBMIT_LABEL[mode]}
         </button>
         <button
           type="button"
           className="login-form__switch"
-          onClick={() => setMode(mode === 'signIn' ? 'signUp' : 'signIn')}
+          onClick={() => switchTo(mode === 'signIn' ? 'signUp' : 'signIn')}
         >
-          {mode === 'signIn' ? "Don't have an account? Sign up" : 'Already have an account? Sign in'}
+          {mode === 'signIn' && "Don't have an account? Sign up"}
+          {mode === 'signUp' && 'Already have an account? Sign in'}
+          {mode === 'reset' && 'Back to sign in'}
         </button>
       </form>
     </main>

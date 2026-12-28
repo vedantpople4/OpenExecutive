@@ -86,10 +86,12 @@ class Orchestrator:
             agent_names=agent_names
         ))
 
-        print("Orchestrator Initialized.")
-        print(f"Simulation Goal: {state.core_prompt}")
-        print(f"Decision Point: {state.decision_point}")
-        print("-" * 40)
+        # Not on the server: its log would keep the question after a user deletes it.
+        if self.verbose:
+            print("Orchestrator Initialized.")
+            print(f"Simulation Goal: {state.core_prompt}")
+            print(f"Decision Point: {state.decision_point}")
+            print("-" * 40)
 
     def run_inception(self) -> None:
         """Phase 1: Inception - Receive prompt and delegate tasks."""

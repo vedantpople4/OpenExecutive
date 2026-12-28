@@ -1,0 +1,28 @@
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: var(--text-small);
+}
+
+.auth-form input {
+  min-height: 2.75rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.4rem;
+  border: 1px solid var(--control-border);
+  background: var(--bg-color);
+  color: var(--fg-color);
+  font: inherit;
+}
+
+.auth-form__error {
+  margin: 0;
+  color: var(--danger-color);
+  font-size: var(--text-small);
+}

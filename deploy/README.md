@@ -191,6 +191,16 @@ Site URL** to `https://<your-domain>`. Sign-up confirmation emails link there,
 and the default is `http://localhost:3000`, so until you change it every new
 user's confirmation link points at localhost.
 
+**Set up custom SMTP before real people sign up.** Password reset and sign-up
+confirmation both depend on email, and Supabase's built-in email service is for
+tests only. Configure your own provider in Supabase -> Authentication -> SMTP
+settings. Reset links return to `https://<your-domain>`, so that origin must be
+in **Redirect URLs** (see below), also when you do not use GitHub sign-in.
+
+**Account deletion** needs no extra key. The API deletes the row in Supabase's
+`auth.users` through `DATABASE_URL`, so that role must be able to delete from
+it. The `postgres` role can.
+
 **GitHub sign-in** needs three more settings, none of which live in `.env`:
 
 - Supabase -> Authentication -> URL Configuration -> **Redirect URLs**: add

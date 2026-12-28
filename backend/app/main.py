@@ -9,7 +9,7 @@ from openexec.agents import register_default_agents
 from openexec.ai.client import resolve_settings_path
 
 from app.config import get_settings
-from app.routers import agents, auth, compare, dashboard, decisions, events, health
+from app.routers import account, agents, auth, compare, dashboard, decisions, events, health
 from app.services import orchestration, run_liveness
 
 
@@ -78,6 +78,7 @@ app.add_middleware(
 
 app.include_router(health.router)
 app.include_router(auth.router)
+app.include_router(account.router)
 app.include_router(agents.router)
 app.include_router(decisions.router)
 app.include_router(compare.router)

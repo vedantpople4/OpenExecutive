@@ -47,6 +47,8 @@ def submit_decision(
             user_id=user_id,
             limits=limits,
         )
+    except repo.AccountGone as exc:
+        raise HTTPException(status_code=401, detail="Not authenticated") from exc
     except repo.RunLimitReached as exc:
         raise HTTPException(status_code=429, detail=str(exc)) from exc
     background_tasks.add_task(

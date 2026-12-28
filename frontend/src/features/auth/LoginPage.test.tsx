@@ -52,6 +52,19 @@ describe('LoginPage', () => {
     )
   })
 
+  it('sends a reset link without saying if the account exists', async () => {
+    vi.spyOn(authSession, 'requestPasswordReset').mockResolvedValue()
+    renderLoginRoute()
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'vedant@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a reset link' }))
+
+    expect(await screen.findByText(/If vedant@example.com has an account/)).toBeInTheDocument()
+    expect(authSession.requestPasswordReset).toHaveBeenCalledWith('vedant@example.com')
+  })
+
   it('switches to sign-up mode and calls signUp instead', async () => {
     renderLoginRoute()
 

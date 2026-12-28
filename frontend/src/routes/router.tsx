@@ -5,7 +5,7 @@ import { NotFoundPage } from './NotFoundPage'
 import { RouteError } from './RouteError'
 import { RequireSignedIn, RequireSignedOut } from './authGates'
 import { ChatPage } from '../features/chat/ChatPage'
-import { ComparePage, LoginPage, RegisterDashboardPage } from './lazyRoutes'
+import { AccountPage, ComparePage, LoginPage, RegisterDashboardPage } from './lazyRoutes'
 
 /** Both lazy routes show their own loading state once mounted; this only covers the chunk
  * fetch itself, which is a local request on a warm cache and near-invisible. */
@@ -37,6 +37,7 @@ export const router = createBrowserRouter([
               { path: '/compare', element: lazyRoute(<ComparePage />) },
               { path: '/compare/:oldId/:newId', element: lazyRoute(<ComparePage />) },
               { path: '/dashboard', element: lazyRoute(<RegisterDashboardPage />) },
+              { path: '/account', element: lazyRoute(<AccountPage />) },
               { path: '*', element: <NotFoundPage /> },
             ],
           },

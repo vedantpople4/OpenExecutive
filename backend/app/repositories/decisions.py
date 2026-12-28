@@ -18,6 +18,7 @@ from psycopg.types.json import Json
 
 from app.config import RunLimits
 from app.db import connection, to_iso
+from app.repositories.accounts import account_is_gone, lock_accounts
 
 logger = logging.getLogger(__name__)
 
@@ -60,19 +61,21 @@ class RunLimitReached(Exception):
     """The caller may not start another run now. The message is for the user."""
 
 
-# Any constant works; it only has to be the same for every caller.
-_RUN_LIMIT_LOCK = 7_310_001
+class AccountGone(Exception):
+    """The session is valid but its account was deleted."""
 
 
 def _claim_run(conn: Any, user_id: str, limits: RunLimits) -> None:
-    """Check every cap and record the start, or raise RunLimitReached.
+    """Check every cap and record the start, or raise.
 
     Starts are counted in run_starts and not in decisions, because a user can
     delete a decision and would get the allowance back.
     """
     # Request handlers run in parallel threads. Without the lock, two requests
     # could both read a count below the cap and both start.
-    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_RUN_LIMIT_LOCK,))
+    lock_accounts(conn)
+    if account_is_gone(conn, user_id):
+        raise AccountGone
     conn.execute("DELETE FROM run_starts WHERE created_at < now() - interval '1 day'")
     counts = conn.execute(
         """
