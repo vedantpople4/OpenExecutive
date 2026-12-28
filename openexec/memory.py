@@ -69,6 +69,8 @@ class MemorySystem:
 
         # Extract agent summaries
         for agent_name, report in results.get('agent_reports', {}).items():
+            if report.get('is_fallback'):
+                continue  # Placeholder text: `discuss` must not give it to the model as a fact
             conversation_data["agent_summaries"][agent_name] = {
                 "title": report.get('title', ''),
                 "alignment_score": report.get('alignment_score', 0),

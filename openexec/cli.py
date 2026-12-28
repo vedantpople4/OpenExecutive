@@ -839,6 +839,7 @@ def discuss(
     client = AIClient()
 
     console.print("\nAsk a question about this decision, or type 'exit' to quit.\n")
+    failed = answered = False
     while True:
         try:
             question = console.input("You: ")
@@ -852,8 +853,15 @@ def discuss(
             answer = client.complete(question, system_prompt=system_prompt)
         except Exception as e:
             console.print(f"ERROR: {e}")
+            failed = True
             continue
+        answered = True
         console.print(f"Assistant: {answer}\n")
+
+    if failed and not answered:
+        console.print("ERROR: The model did not answer any question.")
+        console.print(MODEL_HELP)
+        raise typer.Exit(1)
 
 
 # ==============================

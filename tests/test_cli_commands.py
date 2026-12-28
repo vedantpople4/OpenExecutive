@@ -440,6 +440,9 @@ class TestRun:
         invoke("run", PROMPT, "-o", "r.md")
         report = (sandbox / "r.md").read_text()
         assert "Data Integrity Warning" in report and "Real view" in report
+        # `discuss` reads this record, so it must hold only the text of the model.
+        conv, = cli.memory_system.search_memory(PROMPT)
+        assert list(conv["agent_summaries"]) == ["ceo"]
 
     @pytest.mark.parametrize("command", [
         ["run", PROMPT, "-o", "no/r.md"], ["run", PROMPT, "-s", "no/s.md"],
@@ -586,6 +589,10 @@ class TestDiscuss:
         assert [question for question, _ in llm] == ["boom", "Why?"]
         for fact in (PROMPT, "Runway is 18 months", "Cap spend", "Hiring risk"):
             assert fact in llm[1][1]
+
+    def test_no_answer_at_all_exits_1(self, llm):
+        cli.memory_system.store_conversation(PROMPT, results())
+        assert "The model did not answer any question" in invoke("discuss", input="boom\n", code=1)
 
     def test_end_of_input_ends_the_session(self, llm):
         decision = cli.memory_system.store_conversation(PROMPT, results())
