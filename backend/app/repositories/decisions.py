@@ -161,6 +161,23 @@ def get_owned_decision(run_id: str, user_id: str) -> dict[str, Any] | None:
     return _row_to_item(row) if row else None
 
 
+def get_parent_decision(run_id: str) -> dict[str, Any] | None:
+    """The decision that this run continues, in its state at this moment.
+
+    None when there is no parent, when it was deleted, and when it is not a
+    decision of the same user.
+    """
+    with connection() as conn:
+        row = conn.execute(
+            f"""
+            SELECT {_SELECT} FROM decisions
+            WHERE (id, user_id) = (SELECT parent_run_id, user_id FROM decisions WHERE id = %s)
+            """,
+            (run_id,),
+        ).fetchone()
+    return _row_to_item(row) if row else None
+
+
 _TERMINAL_STATUSES = {"completed", "stopped", "error"}
 
 
