@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChatHeader } from './ChatHeader'
 import { ChatPanel } from './ChatPanel'
 import { useDeliberationStream } from './hooks/useDeliberationStream'
@@ -25,6 +26,7 @@ const STOPPED_MESSAGE = 'You stopped this deliberation before the board reached 
 export function ChatPage() {
   const { runId: routeRunId } = useParams<{ runId?: string }>()
   const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [tab, setTab] = useChatTab()
 
   const [pendingPrompt, setPendingPrompt] = useState<string | null>(null)
@@ -142,6 +144,9 @@ export function ChatPage() {
       setLiveRunParentId(parentRunId ?? null)
       setContinuingFrom(null)
       navigate(`/chat/${runId}`)
+      // The history list and the dashboard count each run from its start.
+      void queryClient.invalidateQueries({ queryKey: ['decision-history'] })
+      void queryClient.invalidateQueries({ queryKey: ['register-dashboard'] })
     } catch (err) {
       expireRejectedSession(err)
       // continuingFrom is deliberately left alone: the branch the user set up is still what
