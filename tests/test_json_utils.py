@@ -145,7 +145,6 @@ class TestStringValuesStayExact:
     def test_string_values_are_not_changed(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.xfail(strict=True, reason="json5 drops the backslash of an unknown escape")
     @pytest.mark.parametrize("raw, expected", [
         (r'{"a": "C:\dir"}', r"C:\dir"),
         (r'{"a": "C:\users\xampp\videos"}', r"C:\users\xampp\videos"),

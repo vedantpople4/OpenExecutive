@@ -7,6 +7,21 @@ from typing import Any, Dict, Optional
 # Prose before the JSON. It can hold a flat array, such as "[1]" or "[note]".
 _PROSE = re.compile(r'''(?:[^\[{]|\[(?:"(?:\\.|[^"\\])*"|[^\[\]{}"])*\])*''', re.S)
 
+# A comment is here because an apostrophe in it does not start a string. An
+# unclosed string goes to the end of the text, so a cut reply needs one pass.
+_STRING_OR_COMMENT = re.compile(
+    r'''"(?:\\.|[^"\\])*(?:"|\Z)|'(?:\\.|[^'\\])*(?:'|\Z)|//[^\r\n]*|/\*.*?\*/''', re.S)
+
+# The JSON escapes, and three that models also write: \' and \x41 and a line
+# continuation. JSON5 also has \v and \0, but "C:\videos" is a path.
+_ESCAPE = re.compile(r'''\\(["'\\/bfnrt\r\n]|u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})?''')
+
+
+def _keep_invalid_escapes(text: str) -> str:
+    """Double each backslash in a string that does not start a valid escape."""
+    return _STRING_OR_COMMENT.sub(
+        lambda token: _ESCAPE.sub(lambda m: m[0] if m[1] else r'\\', token[0]), text)
+
 
 class JSONPipeline:
     """Four-layer JSON extraction: preprocess → json → json5 → self-correct."""
@@ -89,6 +104,8 @@ class JSONPipeline:
         if not j5:
             return None
         try:
+            # json5 drops the backslash of an escape that it does not know.
+            text = _keep_invalid_escapes(text)
             # json5 rejects these two characters in a string, but JSON permits them.
             text = text.replace('\u2028', r'\u2028').replace('\u2029', r'\u2029')
             data = j5.loads(text, strict=False, consume_trailing=False)
