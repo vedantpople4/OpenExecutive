@@ -160,6 +160,15 @@ def detect_export_format(output_path: str) -> Optional[str]:
     return None
 
 
+def require_output_dir(path: str) -> None:
+    """Exit with a clear message if the folder of an output file does not exist."""
+    output_dir = Path(path).parent
+    if not output_dir.exists():
+        console.print(f"ERROR: Output directory does not exist: {output_dir}")
+        console.print(f"Create it with: mkdir -p {output_dir}")
+        raise typer.Exit(1)
+
+
 def parse_active_agents(agents: Optional[str]) -> List[str]:
     """Parse and validate the --agents flag, returning the agent name list.
 
@@ -211,10 +220,10 @@ def run(
         "--html",
         help="Also write a standalone board-ready HTML report"
     ),
-    data_dir: str = typer.Option(
-        "data",
+    data_dir: Optional[str] = typer.Option(
+        None,
         "-d", "--data-dir",
-        help="Data directory path"
+        help="Data directory path (default: from config)"
     ),
     assume: Optional[List[str]] = typer.Option(
         None,
@@ -229,12 +238,12 @@ def run(
     no_memory: bool = typer.Option(
         False,
         "--no-memory",
-        help="Disable memory context injection"
+        help="Do not use past decisions, and do not store this run in memory"
     ),
     no_feedback: bool = typer.Option(
         False,
         "--no-feedback",
-        help="Disable storing in feedback system"
+        help="Do not store this run in memory (past decisions are still used)"
     ),
     agents: Optional[str] = typer.Option(
         None,
@@ -324,7 +333,7 @@ def _run_simulation(
     summary: Optional[str] = None,
     export: Optional[str] = None,
     html: bool = False,
-    data_dir: str = "data",
+    data_dir: Optional[str] = None,
     assume: Optional[List[str]] = None,
     weight: Optional[List[str]] = None,
     no_memory: bool = False,
@@ -433,10 +442,13 @@ def _run_simulation(
     # Auto-detect export format if not specified but output has extension
     if not export:
         export = cfg.get("export_format") or detect_export_format(output)
+    if export and export not in ("json", "csv", "checklist"):
+        console.print(f"ERROR: Unknown export format: {export}")
+        raise typer.Exit(1)
 
     # Auto-summary if enabled in config
     if cfg.get("auto_summary") and not summary:
-        summary = output.replace('.md', '_summary.md').replace('.pdf', '_summary.md')
+        summary = str(Path(output).with_name(f"{Path(output).stem}_summary.md"))
 
     # Reproducibility overrides — applied at the provider level so they win
     # over the temperature hardcoded at each agent call site
@@ -475,12 +487,9 @@ def _run_simulation(
         console.print(SEPARATOR)
         raise typer.Exit(1)
 
-    # Validate output directory exists
-    output_dir = Path(output).parent
-    if not output_dir.exists():
-        console.print(f"ERROR: Output directory does not exist: {output_dir}")
-        console.print(f"Create it with: mkdir -p {output_dir}")
-        raise typer.Exit(1)
+    require_output_dir(output)
+    if summary:
+        require_output_dir(summary)
 
     # Setup
     register_default_agents()
@@ -625,7 +634,7 @@ def _run_simulation(
 
         # Write standalone HTML report
         if html:
-            html_output = output.replace('.md', '.html')
+            html_output = str(Path(output).with_suffix(".html"))
             write_html_report(final_results, html_output)
             console.print(f"-> HTML: {html_output}")
 
@@ -639,16 +648,13 @@ def _run_simulation(
 
         # Export action items
         if export:
-            export_path = output.replace('.md', f'_actions.{export}')
+            export_path = str(Path(output).with_name(f"{Path(output).stem}_actions.{export}"))
             if export == "json":
                 export_action_items_json(action_items, export_path)
             elif export == "csv":
                 export_action_items_csv(action_items, export_path)
-            elif export == "checklist":
-                export_action_items_markdown(action_items, export_path)
             else:
-                console.print(f"ERROR: Unknown export format: {export}")
-                raise typer.Exit(1)
+                export_action_items_markdown(action_items, export_path)
             console.print(f"-> Exported: {export_path}")
 
         # Log decision
@@ -832,6 +838,7 @@ def history(
     limit: int = typer.Option(
         10,
         "-n", "--limit",
+        min=1,
         help="Number of entries to show"
     )
 ):
@@ -848,23 +855,49 @@ def history(
         console.print(SEPARATOR)
         console.print(describe_decision(decision["record"], index=i, total=len(decisions)))
     console.print(SEPARATOR)
-    console.print("\nUse 'openexec compare 1 2' to diff two runs, "
+    console.print("\nUse 'openexec compare 2 1' to diff two runs, "
                   "or 'openexec review <ref>' to open one decision.")
 
 
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search query"),
-    memory: bool = typer.Option(True, "-m", "--memory", help="Search memory"),
+    memory: bool = typer.Option(
+        False,
+        "-m", "--memory",
+        help="Search memory (shows the IDs that 'discuss' and 'feedback' use)"
+    ),
     kb: bool = typer.Option(False, "-k", "--kb", help="Search knowledge base"),
-    limit: int = typer.Option(10, "-n", "--limit", help="Max results")
+    limit: int = typer.Option(10, "-n", "--limit", min=1, help="Max results")
 ):
     """
     Search past decisions or knowledge base.
 
-    By default searches stored decisions (prompt + verdict). Use --kb to search
-    the knowledge base instead.
+    By default searches stored decisions (prompt + verdict). Use --memory to
+    search the runs in memory (prompt + verdict + recommendations), or --kb to
+    search the knowledge base instead.
     """
+    if memory and kb:
+        console.print("ERROR: Use --memory or --kb, not both")
+        raise typer.Exit(1)
+
+    if memory:
+        conversations = sorted(memory_system.search_memory(query),
+                               key=lambda c: c["timestamp"], reverse=True)[:limit]
+        console.print(f"\nMemory: {query} ({len(conversations)} results)\n")
+
+        if not conversations:
+            console.print("No results found.")
+            return
+
+        for conv in conversations:
+            console.print(SEPARATOR)
+            console.print(f"ID: {conv['id']} ({conv['timestamp'][:10]})")
+            console.print(f"Prompt: {conv['prompt']}")
+            console.print(f"Verdict: {conv['executive_summary']}")
+        console.print(SEPARATOR)
+        return
+
     if kb:
         # Search knowledge base
         results = knowledge_base.retrieve_relevant(query, limit=limit)
@@ -1089,7 +1122,7 @@ def kb_list(
 
     if not docs:
         console.print("No documents ingested yet.")
-        console.print("Use: openexec kb-ingest <file> <category>")
+        console.print("Use: openexec kb-ingest <file> -c <category>")
         return
 
     for doc in docs:
@@ -1127,7 +1160,7 @@ def kb_ingest(
 @app.command("kb-search")
 def kb_search(
     query: str = typer.Argument(..., help="Search query"),
-    limit: int = typer.Option(5, "-n", "--limit", help="Max results"),
+    limit: int = typer.Option(5, "-n", "--limit", min=1, help="Max results"),
     category: Optional[str] = typer.Option(None, "-c", "--category", help="Filter by category")
 ):
     """Search knowledge base for relevant content."""
@@ -1267,7 +1300,7 @@ def quick(
 
         default - standard run
 
-        fast    - skip memory context injection and feedback storage, for speed
+        fast    - do not use past decisions or store the run in memory
 
         deep    - enable --research and --teams for deeper analysis
     """
@@ -1296,13 +1329,14 @@ def compare(
     risks, and per-agent alignment deltas.
 
     References accept a decision file path, a timestamp like 20260731_175932,
-    or a 1-based index into the decision log (1 = most recent).
+    or a 1-based index into the decision log (1 = most recent). Give the older
+    run first: the output shows the change from FIRST to SECOND.
 
     Examples:
 
-        openexec compare 1 2          # two most recent runs
+        openexec compare 2 1          # two most recent runs
 
-        openexec compare 2 20260701_100000
+        openexec compare 20260701_100000 1
     """
     try:
         old = load_decision(first)
@@ -1433,6 +1467,9 @@ def demo(
     """
     from openexec.risk_analyzer import quantify_risks
 
+    md_path = output or "demo_board_report.md"
+    require_output_dir(md_path)
+
     print_section("Demo Simulation (canned data, no LLM)",
                   "Decision: Should we build an internal platform or integrate with a partner?")
 
@@ -1442,12 +1479,11 @@ def demo(
 
     results = quantify_risks(raw)
 
-    md_path = output or "demo_board_report.md"
     write_report(results, md_path)
     console.print(f"\n-> Report: {md_path}")
 
     if html_out:
-        html_path = md_path.replace(".md", ".html")
+        html_path = str(Path(md_path).with_suffix(".html"))
         write_html_report(results, html_path)
         console.print(f"-> HTML: {html_path}")
 
@@ -1461,7 +1497,7 @@ def demo(
 @app.command()
 def render(
     decision_ref: str = typer.Argument("1", help="Decision reference (path, timestamp, or 1-based index)"),
-    output: Optional[str] = typer.Option(None, "-o", "--output", help="Output HTML file (default: decision_<ref>.html)")
+    output: Optional[str] = typer.Option(None, "-o", "--output", help="Output HTML file (default: decision_<timestamp>.html)")
 ):
     """Render a stored decision as a standalone, board-ready HTML page."""
     try:
@@ -1471,6 +1507,7 @@ def render(
         raise typer.Exit(1)
 
     out_path = output or f"decision_{rec.get('timestamp', decision_ref)}.html"
+    require_output_dir(out_path)
     write_html_report(rec.get("results", {}), out_path)
     console.print(f"-> HTML report: {out_path}")
 

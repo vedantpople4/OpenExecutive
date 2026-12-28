@@ -140,6 +140,10 @@ class TestDecisionLog:
         assert out.index("Newest") < out.index("Middle")
         assert "Oldest" not in out
 
+    @pytest.mark.parametrize("command", [["history"], ["search", "x"], ["kb-search", "x"]])
+    def test_limit_must_be_1_or_more(self, command):
+        invoke(*command, "-n", "0", code=2)
+
     def test_search_matches_prompt_or_verdict(self, sandbox):
         store_decision(sandbox, "20260101_000000", prompt="Berlin office")
         store_decision(sandbox, "20260102_000000", prompt="Hiring", summary="Look at BERLIN first")
@@ -147,6 +151,20 @@ class TestDecisionLog:
         out = invoke("search", "berlin")
         assert "(2 results)" in out
         assert "Pricing" not in out
+
+    def test_search_memory_reads_memory_and_shows_the_id(self, sandbox):
+        store_decision(sandbox, "20260101_000000", prompt="Berlin in the log")
+        older = cli.memory_system.store_conversation("Berlin in memory", results())
+        newer = cli.memory_system.store_conversation("Berlin again", results())
+        out = invoke("search", "berlin", "--memory")
+        assert "(2 results)" in out and "in the log" not in out
+        assert out.index(newer) < out.index(older)
+        assert older not in invoke("search", "berlin", "-m", "-n", "1")
+        assert "in memory" not in invoke("search", "berlin")
+        assert "No results found" in invoke("search", "tokyo", "-m")
+
+    def test_search_rejects_memory_with_kb(self):
+        assert "Use --memory or --kb, not both" in invoke("search", "x", "-m", "-k", code=1)
 
     def test_review_defaults_to_latest_and_accepts_a_reference(self, sandbox):
         store_decision(sandbox, "20260101_000000", summary="Old verdict")
@@ -256,7 +274,7 @@ class TestKnowledgeBase:
         assert "Documents: 1" in stats and "Categories: finance" in stats
 
     @pytest.mark.parametrize("command, message", [
-        (["kb-list"], "No documents ingested yet"), (["kb-search", "x"], "No matches found"),
+        (["kb-list"], "kb-ingest <file> -c <category>"), (["kb-search", "x"], "No matches found"),
         (["search", "x", "--kb"], "No results found"), (["kb-categories"], "No categories yet"),
         (["kb-stats"], "Last Updated: Never")])
     def test_empty(self, command, message):
@@ -293,6 +311,11 @@ class TestDemo:
         assert "[Step 1]" not in invoke("demo", "--no-steps", "--no-html", "-o", "d.md")
         assert (sandbox / "d.md").exists()
         assert not (sandbox / "d.html").exists()
+
+    def test_html_does_not_replace_a_report_without_md(self, sandbox):
+        invoke("demo", "--no-steps", "-o", "d.txt")
+        assert "<html" not in (sandbox / "d.txt").read_text()
+        assert "<html" in (sandbox / "d.html").read_text()
 
 
 class TestDryRun:
@@ -365,8 +388,24 @@ class TestRun:
     def test_missing_settings(self):
         assert "settings.json not found" in invoke("run", PROMPT, code=1)
 
-    def test_missing_output_directory(self, simulation):
-        assert "Output directory does not exist" in invoke("run", PROMPT, "-o", "no/r.md", code=1)
+    def test_writes_a_marked_report_when_the_model_is_down(self, sandbox, monkeypatch):
+        # The real orchestrator and client run. Nothing listens on port 1, and
+        # without max_retries 0 the client waits 3 seconds for each failed call.
+        (sandbox / "settings.json").write_text(
+            '{"ai": {"base_url": "http://127.0.0.1:1/v1", "max_retries": 0}}')
+        # The registry keeps each agent, and its client, for the whole test session.
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        invoke("run", PROMPT, "-o", "r.md")
+        report = (sandbox / "r.md").read_text()
+        assert "# Executive Board Simulation Report" in report
+        assert "Data Integrity Warning" in report
+
+    @pytest.mark.parametrize("command", [
+        ["run", PROMPT, "-o", "no/r.md"], ["run", PROMPT, "-s", "no/s.md"],
+        ["render", "1", "-o", "no/r.html"], ["demo", "-o", "no/r.md"]])
+    def test_missing_output_directory(self, simulation, sandbox, command):
+        store_decision(sandbox, "20260101_000000")
+        assert "Output directory does not exist" in invoke(*command, code=1)
         assert simulation.states == []
 
     def test_options_reach_the_simulation(self, simulation, sandbox):
@@ -391,7 +430,7 @@ class TestRun:
 
     @pytest.mark.parametrize("args, message", [
         (["-w", "bad=0.5"], "Invalid agent name"), (["-w", "cfo=x"], "Invalid weight value"),
-        (["-w", "cfo=2"], "between 0.0 and 1.0"),
+        (["-w", "cfo=2"], "between 0.0 and 1.0"), (["-w", "cfo=-0.5"], "between 0.0 and 1.0"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):
@@ -412,8 +451,18 @@ class TestRun:
         assert "Start small" in (sandbox / f"r_actions.{fmt}").read_text()
         assert (sandbox / "s.md").read_text()
 
-    def test_unknown_export_format(self, simulation):
+    @pytest.mark.parametrize("ext", ["md", "txt", "json", "csv"])
+    def test_extra_files_do_not_replace_the_report(self, simulation, sandbox, ext):
+        (sandbox / "c.json").write_text('{"auto_summary": true}')
+        invoke("run", PROMPT, "-o", f"r.{ext}", "-e", "csv", "--html", "-c", "c.json")
+        report = (sandbox / f"r.{ext}").read_text()
+        assert report.startswith("# Executive Board Simulation Report")
+        for name in ("r.html", "r_summary.md", "r_actions.csv"):
+            assert (sandbox / name).exists()
+
+    def test_unknown_export_format_stops_before_the_simulation(self, simulation):
         assert "Unknown export format: pdf" in invoke("run", PROMPT, "-e", "pdf", code=1)
+        assert simulation.states == []
 
     def test_config_file_supplies_defaults(self, simulation, sandbox):
         (sandbox / "c.json").write_text('{"default_output": "mine.md", "auto_summary": true}')
@@ -421,6 +470,15 @@ class TestRun:
         assert (sandbox / "mine.md").exists()
         assert (sandbox / "mine_summary.md").exists()
         assert "not found, using defaults" in invoke("run", PROMPT, "-c", "missing.json")
+
+    def test_data_dir_comes_from_the_config_unless_the_option_is_set(self, simulation, sandbox):
+        for name in ("corp", "other"):
+            (sandbox / name).mkdir()
+            (sandbox / name / f"{name}.md").write_text(name)
+        (sandbox / "c.json").write_text('{"data_dir": "corp"}')
+        invoke("run", PROMPT, "-c", "c.json")
+        invoke("run", PROMPT, "-c", "c.json", "-d", "other")
+        assert [list(s.data_corpus) for s in simulation.states] == [["corp.md"], ["other.md"]]
 
     def test_second_run_gets_context_from_the_first(self, simulation):
         invoke("run", PROMPT)

@@ -114,7 +114,7 @@ openexec run "Should we expand to Europe?" --assume market_growth=2%
 openexec run "Build vs buy?" --weight cfo=0.5 --weight cto=0.3
 
 # Compare how the board's position changed between two runs
-openexec compare 1 2              # the two most recent runs
+openexec compare 2 1              # the two most recent runs
 openexec run "..." --assume growth=5%   # re-run with new assumptions...
 openexec compare 2 1              # ...then diff against the previous result
 

@@ -3,7 +3,7 @@
 Runs the complete simulation end-to-end — inception, analysis, deliberation,
 synthesis, report rendering, event emission, memory + decision logging —
 against a canned JSON responder, so CI exercises the real orchestrator wiring
-headlessly (the gap test_cli.py leaves by skipping the live-LLM path).
+headlessly.
 """
 
 import json
