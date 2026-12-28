@@ -308,6 +308,15 @@ class TestDryRun:
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
         assert "Estimated cost: $" in out and "Estimated time" not in out
 
+    def test_price_from_saved_settings(self):
+        invoke("config", "set", "estimate.price_per_call", "0.5")
+        assert "Estimated cost: $" in invoke("run", PROMPT, "--dry-run")
+
+    def test_saved_settings_without_estimates_keep_the_default_time(self):
+        cli.CONFIG_DIR.mkdir()
+        cli.CONFIG_FILE.write_text('{"default_output": "x.md"}')
+        assert "Estimated time" in invoke("run", PROMPT, "--dry-run")
+
     def test_free_model(self, sandbox):
         (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0, "seconds_per_call": 0}}')
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")

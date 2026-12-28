@@ -387,7 +387,7 @@ def _run_simulation(
         )
 
         # Cost + ETA come from config (estimate block), not hardcoded
-        cfg = get_default_config()
+        cfg = {**get_default_config(), **load_config()}
         if config_override and config_override.exists():
             with open(config_override) as f:
                 cfg.update(json.load(f))
