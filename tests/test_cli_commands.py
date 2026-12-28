@@ -7,6 +7,7 @@ decision log, so nothing touches the repo or ~/.openexec.
 
 import json
 import re
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -236,6 +237,20 @@ class TestFeedback:
         invoke("feedback", ref, "-a", "cfo", "-r", "5", "-o", "ok")
         invoke("feedback", ref, input="5\nok\n")
         assert [e["decision_id"] for e in cli.feedback_system.feedback_log] == ["20260101_000000"] * 2
+
+    def test_two_decisions_of_one_second_get_their_own_feedback(self, monkeypatch):
+        monkeypatch.setattr("openexec.decision_tracker.datetime",
+                            SimpleNamespace(now=lambda: datetime(2026, 1, 1)))
+        for task in ("First", "Second"):
+            run = results()
+            run["agent_reports"]["cfo"]["recommendations"] = [f"{task} advice"]
+            run["agent_reports"]["cto"] = {"recommendations": ["Placeholder"], "is_fallback": True}
+            cli.decision_tracker.log_decision(PROMPT, run, [])
+        for ref in ("20260101_000000", "20260101_000000_2", "2", "1"):
+            assert "Placeholder" not in invoke("feedback", ref, input="5\nok\n")
+        first, second = ("20260101_000000", "First advice"), ("20260101_000000_2", "Second advice")
+        assert [(e["decision_id"], e["recommendation"]) for e in cli.feedback_system.feedback_log] == [
+            first, second, first, second]
 
     def test_performance_without_data(self):
         assert "No performance data yet" in invoke("performance")

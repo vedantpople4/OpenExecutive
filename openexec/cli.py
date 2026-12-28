@@ -227,7 +227,9 @@ def find_decision(ref: str) -> Dict[str, Any]:
         "prompt": rec["prompt"],
         "executive_summary": results.get("executive_summary", ""),
         "overall_risk_assessment": results.get("overall_risk_assessment", []),
-        "agent_summaries": results.get("agent_reports", {}),
+        # As in memory: no placeholder text.
+        "agent_summaries": {name: report for name, report in results.get("agent_reports", {}).items()
+                            if not report.get("is_fallback")},
     }
 
 
