@@ -277,11 +277,10 @@ class TestKnowledgeBase:
         invoke("ingest", doc, "-c", "finance")
         assert "category: finance" in invoke("kb-list")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="the title is saved under metadata but read from the top level")
     def test_custom_title_is_shown(self, doc):
         invoke("kb-ingest", doc, "-t", "Runway Plan")
-        assert "Runway Plan" in invoke("kb-list")
+        for command in (["kb-list"], ["kb-search", "runway"]):
+            assert "Runway Plan" in invoke(*command)
 
 
 class TestDemo:
