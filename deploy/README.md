@@ -334,13 +334,13 @@ database.
   the model answered no executive, the log then shows
   `Run <id> failed: ModelDidNotAnswer`. If it answered at least one, the status is
   `completed`.
+- The API and web logs must not contain a question, answer, email, token or search
+  text, because they stay after a user deletes a decision. Keep this rule when you add
+  a log line.
 - `Session check failed: <type>` means that the API could not read `auth.sessions`, and
   every signed-in request gets a 503. `InsufficientPrivilege` or `SessionsHidden` is a
   permission of the database role (see step 7). `PoolTimeout` or `OperationalError` is a
   database that does not answer.
-- The API and web logs must not contain a question, answer, email, token or search
-  text, because they stay after a user deletes a decision. Keep this rule when you add
-  a log line.
 
 Each container keeps at most 50 MB of logs. An update replaces the container and
 deletes its logs. If you need them, save them first:
