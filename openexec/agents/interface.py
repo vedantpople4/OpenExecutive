@@ -8,6 +8,15 @@ _BOARD_DECISION_MARKERS = (
 _BOARD_DECISION_FIELDS = (*_BOARD_DECISION_MARKERS, "contingencies", "summary", "status")
 
 
+def _number(value: Any, default: float) -> float:
+    """Use the default for a word such as "high". One bad field must not discard
+    the report, and the error would print model text to the server log."""
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
+
+
 @dataclass
 class AgentReport:
     """Standard report format for agent insights."""
@@ -92,7 +101,7 @@ class AgentReport:
             key_findings=response.get("key_findings", []),
             recommendations=response.get("recommendations", []),
             risks=response.get("risks", []),
-            alignment_score=float(response.get("alignment_score", 0.5)),
+            alignment_score=_number(response.get("alignment_score"), 0.5),
             reasoning=reasoning,
             verdict=verdict_map.get(agent_name),
             contingencies=response.get("contingencies", []),
@@ -101,7 +110,7 @@ class AgentReport:
             conflicts=response.get("conflicts", []),
             required_changes=response.get("required_changes", []),
             revised_recommendations=response.get("revised_recommendations", []),
-            round_number=int(response.get("round_number", 0)),
+            round_number=int(_number(response.get("round_number"), 0)),
             challenged_by=response.get("challenged_by", []),
             challenges_for_cfo=response.get("challenges_for_cfo", []),
             challenges_for_cto=response.get("challenges_for_cto", []),
