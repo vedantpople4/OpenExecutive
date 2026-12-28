@@ -268,16 +268,14 @@ class TestKnowledgeBase:
         (sandbox / "binary.md").write_bytes(b"\xff\xfe\xff")
         assert "ERROR: Failed" in invoke("kb-ingest", "binary.md", code=1)
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="list-docs calls kb_list() directly, so category is a typer OptionInfo")
     def test_list_docs_alias(self, doc):
         invoke("kb-ingest", doc)
         assert "(1 documents)" in invoke("list-docs")
+        assert "(0 documents)" in invoke("list-docs", "-c", "legal")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="ingest calls kb_ingest() directly, so title is an unserialisable OptionInfo")
     def test_ingest_alias(self, doc):
-        invoke("ingest", doc)
+        invoke("ingest", doc, "-c", "finance")
+        assert "category: finance" in invoke("kb-list")
 
     @pytest.mark.xfail(strict=True, raises=AssertionError,
                        reason="the title is saved under metadata but read from the top level")
