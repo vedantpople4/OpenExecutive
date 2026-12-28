@@ -66,6 +66,7 @@ whatever directory you run it in as the project root.
 | `styles.css` | All styling, for both pages |
 | `favicon.svg` | The browser tab icon |
 | `fonts/` | Literata and Atkinson Hyperlegible Next, the app's fonts, with their licences |
+| `robots.txt`, `sitemap.xml` | For search engines. The sitemap leaves out `app.html`, which is `noindex` |
 | `vercel.json` | Redirects + baseline security headers |
 
 ## Keeping it the same as the app
