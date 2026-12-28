@@ -64,7 +64,7 @@ def test_a_run_prints_neither_the_question_nor_the_answer(
     assert any(SECRET in prompt for prompt in calls)
     with db.connection() as conn:
         status = conn.execute("SELECT status FROM decisions").fetchone()["status"]
-    assert status == "completed"
+    assert status == ("completed" if answer.startswith("{") else "error")
     out, err = capfd.readouterr()
     assert "BOARD SIMULATION" in out
     assert ("Failed to parse" in out) == (not answer.startswith("{"))

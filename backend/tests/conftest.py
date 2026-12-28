@@ -18,6 +18,7 @@ from openexec.agents import register_default_agents, registry
 
 from app import auth, db
 from app.main import app
+from app.services import orchestration
 from scripts.create_tables import create_tables
 
 DEFAULT_TEST_DSN = "postgresql://localhost:5432/openexec_test"
@@ -124,3 +125,5 @@ def fresh_agents(monkeypatch, tmp_path):
     monkeypatch.setattr(registry, "_agents", {})
     monkeypatch.setattr(registry, "_classes", {})
     register_default_agents()
+    # A test that starts the app leaves its closed event loop here.
+    monkeypatch.setattr(orchestration, "_main_loop", None)
