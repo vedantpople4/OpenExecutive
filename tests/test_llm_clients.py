@@ -90,8 +90,9 @@ class TestJsonCompletion:
 
     def test_raises_when_correction_also_fails(self, llm, post, method, system_prompt):
         post.side_effect = [reply("not json"), requests.ConnectionError("down")]
-        with pytest.raises(ValueError, match="Original.*not json"):
+        with pytest.raises(ValueError, match="after 4 layers .original: 8 characters") as error:
             getattr(llm, method)("q", system_prompt=system_prompt)
+        assert "not json" not in str(error.value)
 
 
 def test_max_attempts_counts_the_first_call(llm, post):
@@ -99,6 +100,20 @@ def test_max_attempts_counts_the_first_call(llm, post):
     with pytest.raises(ValueError):
         llm.complete_json_with_retry("q", max_attempts=3)
     assert post.call_count == 3
+
+
+def test_correction_request_holds_the_full_reply(llm, post):
+    broken = '{"a": "' + "x" * 5000 + '" "end": 1}'
+    post.side_effect = [reply(broken), reply('{"end": 1}')]
+    assert llm.complete_json("q") == {"end": 1}
+    assert broken in payload(post)["messages"][1]["content"]
+    assert payload(post)["max_tokens"] == payload(post, 0)["max_tokens"]
+
+
+def test_a_cut_correction_is_an_error(llm, post):
+    post.side_effect = [reply("not json"), reply('{"a": {"b": 1}, "c": "x')]
+    with pytest.raises(ValueError, match="after 4 layers"):
+        llm.complete_json("q")
 
 
 def test_provider_correction_keeps_the_seed(post):

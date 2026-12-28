@@ -53,6 +53,13 @@ email and password sign-in; the frontend never uses Supabase's data client.
   navigates. Navigating while the store still says `signedIn` makes the two
   gates bounce the visitor back and forth forever. A 403 does not expire the
   session: the backend's only 403 is the Origin check.
+- Password reset: the link comes back to the bare origin, and Supabase's
+  `PASSWORD_RECOVERY` event sets `recovery` on the `signedIn` state.
+  `RequireSignedIn` then shows `PasswordRecoveryPage` in place of the app until
+  a password is saved. An expired link becomes `signedOut{linkFailed}`.
+- `/account` changes the password and deletes the account. `deleteAccount()`
+  shares `revoke()`'s sequence, with `DELETE /account` in place of
+  `DELETE /auth/session`.
 - Sign-out (`SignOutButton` in the sidebar, both widths) calls `revoke()`:
   `DELETE /auth/session` first, staying signed in with a visible error if
   that fails, then Supabase sign-out with a local fallback. It waits for any

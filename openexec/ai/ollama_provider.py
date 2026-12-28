@@ -1,9 +1,9 @@
 from openexec.ai.json_utils import JSONPipeline
+from openexec.ai.errors import error_label
 from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
 import requests
-import re
 from typing import Any, Dict, Optional
 
 
@@ -108,7 +108,10 @@ class OllamaProvider:
                 chunk = json.loads(data.decode("utf-8"))
                 if chunk.get("error"):
                     # The model failed after the 200 was already sent.
-                    raise requests.exceptions.RequestException(f"LLM stream error: {chunk['error']}")
+                    # Not its message: that can repeat the prompt, and callers print this.
+                    error = chunk["error"]
+                    code = error.get("code") or error.get("type") if isinstance(error, dict) else None
+                    raise requests.exceptions.RequestException(f"LLM stream error: {code or 'no code'}")
                 if not chunk.get("choices"):
                     continue
                 delta = chunk["choices"][0].get("delta") or {}
@@ -126,7 +129,7 @@ class OllamaProvider:
             listener(stage, text)
         except Exception as e:
             # Whoever is watching must not be able to spoil the reply.
-            print(f"[WARN] live output listener failed: {e}")
+            print(f"[WARN] live output listener failed: {error_label(e)}")
 
     def complete_json(self, prompt: str, system_prompt: Optional[str] = None, max_tokens: Optional[int] = None, temperature: Optional[float] = None) -> Dict[str, Any]:
         """Complete a prompt and parse the response as JSON."""
@@ -178,7 +181,7 @@ class OllamaProvider:
         broken_text: str,
         system_prompt: str | None = None,
     ) -> str:
-        user_prompt = _CORRECTION_USER.format(broken_text=broken_text[:1500])
+        user_prompt = _CORRECTION_USER.format(broken_text=broken_text)
 
         messages = [{"role": "user", "content": user_prompt}]
         if system_prompt:
@@ -208,11 +211,7 @@ class OllamaProvider:
             )
             response.raise_for_status()
             result = response.json()
-            content = result["choices"][0]["message"]["content"]
-            # Strip fences from corrected response too
-            content = re.sub(r'^```(?:json)?\s*', '', content, flags=re.MULTILINE)
-            content = re.sub(r'\s*```\s*$', '', content)
-            return content.strip()
+            return result["choices"][0]["message"]["content"].strip()
         except Exception:
             # Self-correction failed — return original for caller to retry
             return broken_text

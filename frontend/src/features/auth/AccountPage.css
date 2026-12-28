@@ -1,0 +1,40 @@
+.account-page {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+  padding: 2rem var(--page-inline);
+}
+
+.account-page h1,
+.account-page h2,
+.account-page p {
+  margin: 0;
+}
+
+.account-page section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.75rem;
+  max-width: 38rem;
+}
+
+.account-page .auth-form {
+  width: 100%;
+  max-width: 22rem;
+}
+
+.account-page__confirm {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.account-page__delete:not(:disabled) {
+  border-color: var(--danger-border);
+  color: var(--danger-color);
+}
+
+.account-page__delete:hover:not(:disabled) {
+  background: var(--danger-bg);
+}

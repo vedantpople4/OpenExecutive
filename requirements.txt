@@ -11,7 +11,8 @@ rich>=13.0.0
 
 # AI/LLM Integration (OpenAI-compatible format)
 requests>=2.31.0
-json5>=0.9.0
+# 0.11.0 is the first version with consume_trailing (openexec/ai/json_utils.py).
+json5>=0.11.0
 
 # Web search (free, no API key)
 ddgs>=9.0.0

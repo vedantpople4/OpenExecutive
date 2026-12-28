@@ -6,6 +6,7 @@ fallback paths used to be copy-pasted four times)."""
 from typing import TYPE_CHECKING, Dict
 
 import requests
+from openexec.ai.errors import error_label
 
 from .interface import AgentReport
 
@@ -55,7 +56,7 @@ class AgentTemplate:
             self.system_prompt = get_agent_system_prompt(self.name)
             self.use_ai = True
         except Exception as e:
-            print(f"Warning: AI client initialization failed: {e}")
+            print(f"Warning: AI client initialization failed: {error_label(e)}")
             print("Falling back to hardcoded analysis.")
             self.use_ai = False
             self.failure_cause = f"The AI client did not start ({type(e).__name__})."
@@ -115,7 +116,7 @@ class AgentTemplate:
                 return AgentReport.from_llm_response(self.name, response_data)
             except Exception as e:
                 self.failure_cause = failure_cause(e)
-                print(f"AI analysis failed: {e}")
+                print(f"AI analysis failed: {error_label(e)}")
                 print("Falling back to hardcoded analysis.")
 
         return self._build_fallback_report(state)
@@ -147,7 +148,7 @@ class AgentTemplate:
             )
             return AgentReport.from_llm_response(self.name, response_data)
         except Exception as e:
-            print(f"{self.name.upper()} Synthesis failed: {e}. Falling back to standard analysis.")
+            print(f"{self.name.upper()} Synthesis failed: {error_label(e)}. Falling back to standard analysis.")
             return self.analyze(state)
 
     def review_others(self, reports: dict[str, AgentReport]) -> None:

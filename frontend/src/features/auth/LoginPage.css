@@ -25,23 +25,6 @@
   font-weight: 600;
 }
 
-.login-form label {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: var(--text-small);
-}
-
-.login-form input {
-  min-height: 2.75rem;
-  padding: 0.5rem 0.75rem;
-  border-radius: 0.4rem;
-  border: 1px solid var(--control-border);
-  background: var(--bg-color);
-  color: var(--fg-color);
-  font: inherit;
-}
-
 .login-form button[type='submit'] {
   min-height: 2.75rem;
   padding: 0.5rem;
@@ -67,12 +50,6 @@
   color: var(--accent-color);
   font-size: var(--text-small);
   cursor: pointer;
-}
-
-.login-form__error {
-  margin: 0;
-  color: var(--danger-color);
-  font-size: var(--text-small);
 }
 
 .login-form__notice {

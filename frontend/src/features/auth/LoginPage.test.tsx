@@ -28,7 +28,7 @@ describe('LoginPage', () => {
   beforeEach(() => {
     authSession.store.setState({ kind: 'signedOut', reason: { code: 'noSession' } }, true)
     vi.spyOn(authSession, 'signIn').mockResolvedValue()
-    vi.spyOn(authSession, 'signUp').mockResolvedValue()
+    vi.spyOn(authSession, 'signUp').mockResolvedValue({ confirmEmail: false })
     vi.spyOn(authSession, 'signInWithOAuth').mockResolvedValue()
   })
 
@@ -52,6 +52,19 @@ describe('LoginPage', () => {
     )
   })
 
+  it('sends a reset link without saying if the account exists', async () => {
+    vi.spyOn(authSession, 'requestPasswordReset').mockResolvedValue()
+    renderLoginRoute()
+    fireEvent.click(screen.getByRole('button', { name: 'Forgot your password?' }))
+    expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'vedant@example.com' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Email me a reset link' }))
+
+    expect(await screen.findByText(/If vedant@example.com has an account/)).toBeInTheDocument()
+    expect(authSession.requestPasswordReset).toHaveBeenCalledWith('vedant@example.com')
+  })
+
   it('switches to sign-up mode and calls signUp instead', async () => {
     renderLoginRoute()
 
@@ -64,6 +77,25 @@ describe('LoginPage', () => {
       expect(authSession.signUp).toHaveBeenCalledWith('new@example.com', 'hunter22'),
     )
     expect(authSession.signIn).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['asks a new visitor to confirm the address when no session follows', true],
+    ['asks for nothing when sign-up signs the visitor in', false],
+  ])('%s', async (_label, confirmEmail) => {
+    vi.mocked(authSession.signUp).mockResolvedValue({ confirmEmail })
+    renderLoginRoute()
+    fireEvent.click(screen.getByText("Don't have an account? Sign up"))
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'hunter22' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Create account' })).toBeEnabled())
+    expect(authSession.signUp).toHaveBeenCalled()
+    // Conditional, because Supabase answers the same way for an address that has an account.
+    expect(screen.queryAllByText(/If new@example.com is new here, a confirmation link/)).toHaveLength(
+      confirmEmail ? 1 : 0,
+    )
   })
 
   it('surfaces a rejected sign-in instead of failing silently', async () => {

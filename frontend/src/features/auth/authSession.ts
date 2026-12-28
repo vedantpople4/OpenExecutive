@@ -12,17 +12,24 @@ import { createStore, type StoreApi } from 'zustand/vanilla'
 import type { Session, SupabaseClient } from '@supabase/supabase-js'
 import { USE_MOCK_API } from '../../api/client'
 import { getSupabaseClient } from '../../api/supabaseClient'
-import { createBackendSession, destroyBackendSession } from './authApi'
+import { createBackendSession, deleteBackendAccount, destroyBackendSession } from './authApi'
 
 export type SignedOutReason =
   | { readonly code: 'noSession' }
   | { readonly code: 'expired' }
   | { readonly code: 'notConfigured'; readonly message: string }
   | { readonly code: 'exchangeFailed'; readonly message: string }
+  | { readonly code: 'linkFailed'; readonly message: string }
+  | { readonly code: 'accountDeleted' }
 
 export type AuthSession =
   | { readonly kind: 'restoring' }
-  | { readonly kind: 'signedIn'; readonly email: string | null }
+  | {
+      readonly kind: 'signedIn'
+      readonly email: string | null
+      /** Set when a password reset link opened this session, until a new password is saved. */
+      readonly recovery?: true
+    }
   | { readonly kind: 'signedOut'; readonly reason: SignedOutReason }
   | { readonly kind: 'disabled' }
 
@@ -36,6 +43,7 @@ export interface AuthSessionDeps {
   readonly getSupabaseClient: () => SupabaseClient
   readonly createBackendSession: (accessToken: string) => Promise<void>
   readonly destroyBackendSession: () => Promise<void>
+  readonly deleteBackendAccount: () => Promise<void>
 }
 
 export interface AuthSessionHandle {
@@ -44,15 +52,28 @@ export interface AuthSessionHandle {
   readonly store: StoreApi<AuthSession>
   start: () => void
   signIn: (email: string, password: string) => Promise<void>
-  signUp: (email: string, password: string) => Promise<void>
+  /** `confirmEmail` is true when no session follows until the visitor opens the link in an email.
+   * Supabase gives the same answer for an address that already has a confirmed account. */
+  signUp: (email: string, password: string) => Promise<{ readonly confirmEmail: boolean }>
   /** Starts the provider's redirect flow. Resolves just before the browser navigates away; the
    * session arrives on the return trip through the same onAuthStateChange path as a password
    * sign-in. */
   signInWithOAuth: (provider: OAuthProvider) => Promise<void>
+  /** Emails a reset link. Resolves the same way for an address with no account. */
+  requestPasswordReset: (email: string) => Promise<void>
+  updatePassword: (password: string) => Promise<void>
   /** Records that the backend rejected our cookie. */
   expire: () => void
   /** Signs the visitor out. Never rejects: a failure comes back as a message to show. */
   revoke: () => Promise<RevokeResult>
+  /** Permanently deletes the account and signs the visitor out. Never rejects, like revoke. */
+  deleteAccount: () => Promise<RevokeResult>
+}
+
+const EXPIRED_LINK_MESSAGE = 'That link has expired or was already used. Ask for a new one.'
+
+function isExpiredLink(details: unknown): boolean {
+  return (details as { code?: string } | null)?.code === 'otp_expired'
 }
 
 // Resolved at construction, not inside start(), for the reason useAuth's initialAuthState() was
@@ -88,11 +109,18 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
   let started = false
   let exchange: Promise<void> = Promise.resolve()
   let revoking = false
+  /** Outside the store because the events race: PASSWORD_RECOVERY can arrive while the exchange
+   * for the same token is still in flight, and both must end in the same state. */
+  let recovering = false
 
   // The second argument to setState is zustand's `replace`: this state is a discriminated
   // union, and a merge would leave the previous variant's fields behind on the next one.
   function transition(next: AuthSession): void {
     store.setState(next, true)
+  }
+
+  function transitionToSignedIn(email: string | null): void {
+    transition({ kind: 'signedIn', email, ...(recovering && { recovery: true }) })
   }
 
   /** One POST /auth/session per distinct access token. TOKEN_REFRESHED carries a new token and
@@ -102,7 +130,7 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     const token = session.access_token
     const email = session.user.email ?? null
     if (token === lastExchangedToken) {
-      transition({ kind: 'signedIn', email })
+      transitionToSignedIn(email)
       return
     }
     if (token === inFlightToken) return
@@ -111,7 +139,7 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     try {
       await deps.createBackendSession(token)
       lastExchangedToken = token
-      transition({ kind: 'signedIn', email })
+      transitionToSignedIn(email)
     } catch (err) {
       transition({
         kind: 'signedOut',
@@ -143,6 +171,37 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     }
   }
 
+  /** Ends the session once `endBackend` has ended it on the server.
+   *
+   * The backend cookie goes first: if that request fails the cookie is still live, and painting
+   * signed-out over it would show a login form to a visitor whose requests still authenticate.
+   * An exchange already in flight is awaited first and new auth events are ignored until the
+   * end, because a POST /auth/session that landed after it would mint a fresh cookie. */
+  async function endSession(
+    endBackend: () => Promise<void>,
+    reason: SignedOutReason,
+  ): Promise<RevokeResult> {
+    if (store.getState().kind !== 'signedIn' || revoking) return { ok: true }
+    revoking = true
+    try {
+      await exchange
+      try {
+        await endBackend()
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Could not sign out.' }
+      }
+      // Without this reset, supabase re-emitting the same token would hit adoptSession's
+      // dedupe and report signedIn with no cookie behind it.
+      lastExchangedToken = null
+      recovering = false
+      transition({ kind: 'signedOut', reason })
+      await dropSupabaseSession()
+      return { ok: true }
+    } finally {
+      revoking = false
+    }
+  }
+
   return {
     store,
 
@@ -157,14 +216,35 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       // supabase-js fires INITIAL_SESSION immediately on subscribe, so 'restoring' closes on
       // its own with no polling and no timeout. The subscription handle is dropped on purpose:
       // its lifetime is the document's.
-      deps.getSupabaseClient().auth.onAuthStateChange((_event, session) => {
+      const { auth } = deps.getSupabaseClient()
+      auth.onAuthStateChange((event, session) => {
         if (revoking) return
+        // Supabase sends these to every open tab, so one that did not save the password must
+        // also leave the recovery form.
+        if (event === 'PASSWORD_RECOVERY') recovering = true
+        if (event === 'USER_UPDATED') recovering = false
         if (!session) {
           lastExchangedToken = null
-          transition({ kind: 'signedOut', reason: { code: 'noSession' } })
+          recovering = false
+          // Supabase reports its own sign-out late, and must not replace why the session ended.
+          if (store.getState().kind !== 'signedOut') {
+            transition({ kind: 'signedOut', reason: { code: 'noSession' } })
+          }
           return
         }
         exchange = adoptSession(session)
+      })
+
+      // An expired or used email link comes back as an error in the URL. The client has read it
+      // already and only reports it here; the event above just says there is no session.
+      void auth.initialize().then(({ error }) => {
+        if (error?.name !== 'AuthImplicitGrantRedirectError') return
+        if (store.getState().kind === 'signedIn') return
+        const expired = 'details' in error && isExpiredLink(error.details)
+        transition({
+          kind: 'signedOut',
+          reason: { code: 'linkFailed', message: expired ? EXPIRED_LINK_MESSAGE : error.message },
+        })
       })
     },
 
@@ -176,8 +256,9 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
     },
 
     async signUp(email, password) {
-      const { error } = await deps.getSupabaseClient().auth.signUp({ email, password })
+      const { data, error } = await deps.getSupabaseClient().auth.signUp({ email, password })
       if (error) throw new Error(error.message)
+      return { confirmEmail: data.session === null }
     },
 
     async signInWithOAuth(provider) {
@@ -188,6 +269,24 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       if (error) throw new Error(error.message)
     },
 
+    // The bare origin, as for OAuth: it is already on Supabase's redirect allowlist, and an
+    // address that is not falls back to Site URL without an error. The PASSWORD_RECOVERY event,
+    // not the path, is what opens the new-password form.
+    async requestPasswordReset(email) {
+      const { error } = await deps
+        .getSupabaseClient()
+        .auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
+      if (error) throw new Error(error.message)
+    },
+
+    async updatePassword(password) {
+      const { error } = await deps.getSupabaseClient().auth.updateUser({ password })
+      if (error) throw new Error(error.message)
+      recovering = false
+      const current = store.getState()
+      if (current.kind === 'signedIn') transitionToSignedIn(current.email)
+    },
+
     // Only from 'signedIn', so a burst of 401s from concurrent queries is one transition, and a
     // 401 landing after the session already ended cannot overwrite why it ended.
     expire() {
@@ -196,33 +295,8 @@ export function createAuthSession(deps: AuthSessionDeps): AuthSessionHandle {
       transition({ kind: 'signedOut', reason: { code: 'expired' } })
     },
 
-    // The backend cookie goes first: if that DELETE fails the cookie is still live, and painting
-    // signed-out over it would show a login form to a visitor whose requests still authenticate.
-    // An exchange already in flight is awaited first and new auth events are ignored until the
-    // end, because a POST /auth/session that landed after the DELETE would mint a fresh cookie.
-    async revoke() {
-      if (store.getState().kind !== 'signedIn' || revoking) return { ok: true }
-      revoking = true
-      try {
-        await exchange
-        try {
-          await deps.destroyBackendSession()
-        } catch (err) {
-          return {
-            ok: false,
-            message: err instanceof Error ? err.message : 'Could not sign out.',
-          }
-        }
-        // Without this reset, supabase re-emitting the same token would hit adoptSession's
-        // dedupe and report signedIn with no cookie behind it.
-        lastExchangedToken = null
-        transition({ kind: 'signedOut', reason: { code: 'noSession' } })
-        await dropSupabaseSession()
-        return { ok: true }
-      } finally {
-        revoking = false
-      }
-    },
+    revoke: () => endSession(deps.destroyBackendSession, { code: 'noSession' }),
+    deleteAccount: () => endSession(deps.deleteBackendAccount, { code: 'accountDeleted' }),
   }
 }
 
@@ -234,6 +308,7 @@ export const authSession: AuthSessionHandle = createAuthSession({
   getSupabaseClient,
   createBackendSession,
   destroyBackendSession,
+  deleteBackendAccount,
 })
 
 export function useAuthSession(): AuthSession {

@@ -1,6 +1,7 @@
 from .interface import AgentReport
 from .templates_base import failure_cause
 from openexec.ai.client import AIClient
+from openexec.ai.errors import error_label
 from openexec.ai.prompts import get_agent_system_prompt
 
 class TeamMemberTemplate:
@@ -38,7 +39,7 @@ class TeamMemberTemplate:
             )
             return AgentReport.from_llm_response(self.agent_name, raw_response)
         except Exception as e:
-            print(f"  [WARN] {self.agent_name} analysis failed: {e}. Using fallback stub.")
+            print(f"  [WARN] {self.agent_name} analysis failed: {error_label(e)}. Using fallback stub.")
             return AgentReport(
                 title=f"{self.agent_name.upper()} Analysis (Fallback)",
                 summary=f"Specialist analysis could not be generated for {self.agent_name}.",

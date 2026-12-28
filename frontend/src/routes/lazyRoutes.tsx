@@ -17,6 +17,10 @@ export const RegisterDashboardPage = lazy(() =>
   })),
 )
 
+export const AccountPage = lazy(() =>
+  import('../features/auth/AccountPage').then((m) => ({ default: m.AccountPage })),
+)
+
 export const LoginPage = lazy(() =>
   import('../features/auth/LoginPage').then((m) => ({ default: m.LoginPage })),
 )

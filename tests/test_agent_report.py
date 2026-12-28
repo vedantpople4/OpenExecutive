@@ -239,3 +239,9 @@ class TestAgentReportDataclassIntegrity:
         )
         assert isinstance(report.extra_fields["capex_vs_opex"], str)
         assert isinstance(report.extra_fields["technical_verdict"], str)
+
+def test_a_word_in_a_number_field_does_not_discard_the_report():
+    report = AgentReport.from_llm_response(
+        "cfo", {"summary": "Keep me", "alignment_score": "very high", "round_number": None})
+
+    assert (report.summary, report.alignment_score, report.round_number) == ("Keep me", 0.5, 0)

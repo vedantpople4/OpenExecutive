@@ -1,6 +1,6 @@
 # OpenExec landing page
 
-Static marketing site: `index.html` + `app.html` + `styles.css`, no build
+Static marketing site: `index.html` + `app.html` + `404.html` + `styles.css`, no build
 step, no dependencies, no framework. It lives in this repo but deploys as its
 **own** Vercel project, separate from `frontend/` (the actual Vite/React app)
 and `backend/`. Nothing here imports from or builds against either.
@@ -57,16 +57,25 @@ whatever directory you run it in as the project root.
 - **There's no pricing section.** There was no real pricing to put there, and
   a made-up number is worse than none. Add one when there's a real offer.
 
+## If the address changes
+
+Link previews and search engines need full URLs. Change
+`https://open-executive.vercel.app` in `index.html`, `robots.txt` and
+`sitemap.xml`.
+
 ## Files
 
 | File | What it is |
 |---|---|
 | `index.html` | Full page markup: hero with a sample decision, how it works, the board, a sample deliberation, closing CTA |
 | `app.html` | The "coming soon" page the CTAs open |
-| `styles.css` | All styling, for both pages |
+| `404.html` | The page for an unknown address. Its file paths start with `/`, because Vercel shows it at any depth |
+| `styles.css` | All styling, for all pages |
 | `favicon.svg` | The browser tab icon |
+| `og-image.png` | The 1200x630 link preview image. It repeats the hero text, so replace it if that text changes |
 | `fonts/` | Literata and Atkinson Hyperlegible Next, the app's fonts, with their licences |
-| `vercel.json` | Redirects + baseline security headers |
+| `robots.txt`, `sitemap.xml` | For search engines. The sitemap leaves out `app.html`, which is `noindex` |
+| `vercel.json` | Redirects, baseline security headers, and a one-year cache for `fonts/`. If a font changes, give the file a new name |
 
 ## Keeping it the same as the app
 
