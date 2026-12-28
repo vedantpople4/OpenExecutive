@@ -177,6 +177,10 @@ class TestDecisionLog:
     def test_unknown_reference_exits_1(self, command):
         assert "ERROR: No decision" in invoke(*command, code=1)
 
+    def test_review_refuses_a_file_that_is_not_a_decision(self, sandbox):
+        (sandbox / "board_report.md").write_text("# Report")
+        assert "ERROR: No decision" in invoke("review", "board_report.md", code=1)
+
     def test_register_aggregates(self, sandbox):
         store_decision(sandbox, "20260101_000000", score=0.6)
         store_decision(sandbox, "20260201_000000", score=0.8)
