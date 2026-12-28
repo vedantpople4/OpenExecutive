@@ -4,6 +4,8 @@ import json
 import re
 from typing import Any, Dict, Optional
 
+from openexec.ai.errors import UnreadableAnswer
+
 
 class JSONPipeline:
     """Four-layer JSON extraction: preprocess → fix → json → json5 → self-correct."""
@@ -43,7 +45,7 @@ class JSONPipeline:
 
         # Layer 4: self-correction
         if correct_fn is None:
-            raise ValueError(
+            raise UnreadableAnswer(
                 f"Failed to parse LLM response as JSON ({len(raw_text)} characters)."
             )
 
@@ -62,7 +64,7 @@ class JSONPipeline:
 
         # Callers print this error, and a server log must not keep what the model
         # wrote about a user's question.
-        raise ValueError(
+        raise UnreadableAnswer(
             f"Failed to parse LLM response as JSON after 4 layers "
             f"(original: {len(raw_text)} characters, last attempt: {len(broken)})."
         )
