@@ -229,12 +229,11 @@ class TestFeedback:
         empty = cli.memory_system.store_conversation(PROMPT, {"agent_reports": {}})
         assert "No agent recommendations" in invoke("feedback", empty, code=1)
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="performance upper-cases the name; interactive feedback stores it lower-case")
     def test_performance_finds_agents_rated_interactively(self):
         decision = cli.memory_system.store_conversation(PROMPT, results())
         invoke("feedback", decision, input="5\nit worked\n")
-        assert "Average Rating: 5.0" in invoke("performance", "cfo")
+        self.rate("-r", "3", "-o", "it failed")
+        assert "Average Rating: 4.0/5.0 Total Ratings: 2" in invoke("performance", "cfo")
 
 
 class TestKnowledgeBase:

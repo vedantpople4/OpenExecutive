@@ -85,6 +85,7 @@ class FeedbackSystem:
 
     def _update_agent_score(self, agent: str, rating: int, outcome: str) -> None:
         """Update agent performance scores based on feedback."""
+        agent = agent.upper()  # Callers send "cfo" and "CFO" for the same agent.
         if agent not in self.agent_scores:
             self.agent_scores[agent] = {
                 "total_ratings": 0,
