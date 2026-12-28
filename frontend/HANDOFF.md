@@ -191,11 +191,13 @@ that's your call:
 - **Pre-auth decisions are invisible.** Rows created before auth carry
   `user_id = '__unmigrated__'` and belong to no account until they are
   backfilled to a real user.
-- **Two ways that a session can continue after it must end.** If the browser
-  cannot reach Supabase at sign-out, Supabase keeps the session, and a copied
-  cookie works until it is 8 hours old. Supabase's own session limits
-  (time-box, inactivity, one session for each user) do not delete the session
-  row, so the same 8 hours apply.
+- **A sign-out that cannot reach Supabase ends only this browser.** Supabase
+  keeps the sessions. A copied cookie then works until it is 8 hours old, and
+  another signed-in device continues with no limit.
+- **Some sessions end in Supabase but keep their row.** Examples are its session
+  limits (time-box, inactivity, one session for each user) and a reused refresh
+  token. The browser cannot refresh, but the cookie works until it is 8 hours
+  old.
 - **Compare and Dashboard have not been redesigned.** They pick up the new
   colours and type but keep their old layout and small text.
 - **`render`/CLI-only features have no UI equivalent** — e.g. the CLI's

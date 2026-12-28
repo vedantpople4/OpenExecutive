@@ -40,8 +40,8 @@ EXPECTED_AUDIENCE = "authenticated"
 # Longer than Supabase's one-hour access token, so a single missed refresh or a
 # deliberation that streams for many minutes does not 401 mid-flight. A cookie
 # stops earlier when its Supabase session ends (require_live_session). This age
-# is the only limit for a session that Supabase ends without a change to its row:
-# a time-box, an inactivity timeout or single-session-per-user.
+# is the only limit for a session that Supabase ends without a change to its row,
+# such as a time-box, an inactivity timeout or a reused refresh token.
 SESSION_TTL_SECONDS = 8 * 60 * 60
 
 _settings = get_settings()
