@@ -256,6 +256,10 @@ in 24 hours, and all users together can start 100. `.env.example` lists the
 variables. They limit how many deliberations start. They do not limit the rate
 of other requests, and they do not replace a spend cap at the model provider.
 
+**Database access.** `schema.sql` enables row level security with no policies,
+so the public anon key cannot read decisions through Supabase's own API. The
+OpenExec API connects as the owner of the tables and is not affected.
+
 **The SSE stream sends a keepalive every 30s.** Cloudflare closes a proxied
 connection idle for 100 seconds with a 524, and that ceiling is not adjustable
 below Enterprise. Since the gap between two events is just an LLM call running
