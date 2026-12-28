@@ -1,9 +1,4 @@
-"""JSONPipeline: turning messy LLM output into data.
-
-The strict xfails at the bottom are known bugs, written with the behaviour we
-want. Fixing json_utils.py makes them XPASS, which fails the run until the
-marker is removed.
-"""
+"""JSONPipeline: turning messy LLM output into data."""
 
 import json
 import sys
@@ -102,9 +97,7 @@ def test_without_json5_only_strict_json_parses(pipeline, monkeypatch):
         pipeline.parse("{'a': 1}")
 
 
-class TestKnownBugs:
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="fix_unquoted_key drops the value's opening quote/bracket")
+class TestStringValuesStayExact:
     @pytest.mark.parametrize("raw, expected", [
         ('{title: "x"}', {"title": "x"}),
         ('{a: {"b": 1}}', {"a": {"b": 1}}),
@@ -112,36 +105,30 @@ class TestKnownBugs:
     def test_unquoted_key_before_string_or_object(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="fix_unquoted_key also rewrites text inside string values")
     def test_valid_json_with_colon_bracket_in_a_string(self, pipeline):
         data = {"summary": "Options: [A, B]"}
         assert pipeline.parse(json.dumps(data)) == data
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="_preprocess counts brackets inside strings")
     def test_valid_json_with_unbalanced_bracket_in_a_string(self, pipeline):
         data = {"summary": "bad } brace", "ok": True}
         assert pipeline.parse(json.dumps(data)) == data
 
-    @pytest.mark.xfail(strict=True, raises=ValueError,
-                       reason="_preprocess turns CR into a literal backslash-r outside strings")
     def test_valid_json_with_crlf_line_endings(self, pipeline):
         assert pipeline.parse('{\r\n"a": 1\r\n}') == {"a": 1}
 
-    @pytest.mark.xfail(strict=True, reason="_preprocess deletes tabs, joining the words")
     def test_raw_tab_inside_a_string_keeps_words_apart(self, pipeline):
         assert pipeline.parse('{"a": "one\ttwo"}')["a"].split() == ["one", "two"]
 
-    @pytest.mark.xfail(strict=True, reason="text clean-up also changes string values")
     @pytest.mark.parametrize("raw, expected", [
         ('{"a": "[x,]"}', {"a": "[x,]"}),
         ('{"a": "x\n```json\ny"}', {"a": "x\n```json\ny"}),
         ('{"a": "x\ufeffy"}', {"a": "x\ufeffy"}),
         ("{'a': 'x } y'} trailing", {"a": "x } y"}),
         ("{'a': 'x\ty\r\nz'}", {"a": "x\ty\r\nz"}),
+        (r'{"a": "\ud83d\ude00",}', {"a": "\U0001f600"}),
+        ('{"a": "x\u2028y",}', {"a": "x\u2028y"}),
     ], ids=["comma-bracket", "code-fence", "bom", "single-quoted-bracket",
-            "single-quoted-raw-whitespace"])
+            "single-quoted-raw-whitespace", "escaped-emoji", "line-separator"])
     def test_string_values_are_not_changed(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
