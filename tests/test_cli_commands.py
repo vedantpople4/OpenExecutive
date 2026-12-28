@@ -25,6 +25,7 @@ PROMPT = "Should we expand to Berlin?"
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OPENEXEC_SETTINGS_PATH", raising=False)
     # Computed from Path.home() at import, so changing $HOME would not help.
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "home")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "home" / "config.json")
@@ -110,17 +111,16 @@ class TestSetup:
         invoke("setup", "--default")
         settings = json.loads((sandbox / "settings.json").read_text())
         assert settings["ai"]["model"] == "llama3"
-        assert settings["agents"]["enabled"] == ["ceo", "cfo", "cto", "cmo"]
 
     def test_interactive_answers_are_saved(self, sandbox):
-        invoke("setup", input="http://x/v1\nqwen\n0.1\n99\nCEO, cfo\n")
+        # No question about agents: no code reads that setting. Use run --agents.
+        assert "Agents" not in invoke("setup", input="http://x/v1\nqwen\n0.1\n99\n")
         settings = json.loads((sandbox / "settings.json").read_text())
-        assert settings["ai"] == {"base_url": "http://x/v1", "model": "qwen",
-                                  "temperature": 0.1, "max_tokens": 99, "timeout": 120}
-        assert settings["agents"]["enabled"] == ["ceo", "cfo"]
+        assert settings == {"ai": {"base_url": "http://x/v1", "model": "qwen",
+                                   "temperature": 0.1, "max_tokens": 99, "timeout": 120}}
 
     def test_blank_answers_keep_the_ai_defaults(self, sandbox):
-        invoke("setup", input="\n" * 5)
+        invoke("setup", input="\n" * 4)
         ai = json.loads((sandbox / "settings.json").read_text())["ai"]
         assert (ai["model"], ai["temperature"], ai["max_tokens"]) == ("llama3", 0.7, 4096)
 
@@ -209,7 +209,8 @@ class TestDecisionLog:
 
 class TestFeedback:
     def rate(self, *extra, code=0):
-        return invoke("feedback", "d1", "-a", "CFO", *extra, code=code)
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        return invoke("feedback", decision, "-a", "CFO", *extra, code=code)
 
     def test_direct_rating_shows_up_in_performance(self):
         self.rate("-r", "4", "-o", "it worked")
@@ -217,6 +218,24 @@ class TestFeedback:
         assert "CFO Avg Rating: 3.0/5.0 # Ratings: 2 Success Rate: 1/2" in invoke("performance")
         assert "Recent (last 2): 3.0/5.0" in invoke("performance", "cfo")
         assert "No data for CTO" in invoke("performance", "cto")
+
+    def test_unknown_decision_is_not_recorded(self):
+        assert "Decision not found: nope" in invoke(
+            "feedback", "nope", "-a", "cfo", "-r", "5", "-o", "ok", code=1)
+        assert cli.feedback_system.feedback_log == []
+
+    @pytest.mark.parametrize("ref", ["2", "20260101_000000"])
+    def test_index_and_timestamp_open_the_same_run_as_review(self, sandbox, ref):
+        # Both runs have the same prompt, and memory keeps only the last one.
+        store_decision(sandbox, "20260101_000000", summary="Old verdict")
+        store_decision(sandbox, "20260102_000000", summary="New verdict")
+        cli.memory_system.store_conversation(PROMPT, results(summary="New verdict"))
+        (sandbox / "settings.json").write_text('{"ai": {"base_url": "http://127.0.0.1:1/v1"}}')
+        out = invoke("discuss", ref, input="")
+        assert "20260101_000000 (2026-01-01)" in out and "Old verdict" in out
+        invoke("feedback", ref, "-a", "cfo", "-r", "5", "-o", "ok")
+        invoke("feedback", ref, input="5\nok\n")
+        assert [e["decision_id"] for e in cli.feedback_system.feedback_log] == ["20260101_000000"] * 2
 
     def test_performance_without_data(self):
         assert "No performance data yet" in invoke("performance")
@@ -475,6 +494,9 @@ class TestRun:
     @pytest.mark.parametrize("args, message", [
         (["-w", "bad=0.5"], "Invalid agent name"), (["-w", "cfo=x"], "Invalid weight value"),
         (["-w", "cfo=2"], "between 0.0 and 1.0"), (["-w", "cfo=-0.5"], "between 0.0 and 1.0"),
+        (["-a", "foo"], "Invalid --assume value: 'foo'"), (["-a", "=5"], "Invalid --assume value"),
+        (["-w", "cfo"], "Invalid --weight value: 'cfo'"),
+        (["-a", "foo", "--dry-run"], "Invalid --assume value"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):
@@ -503,6 +525,13 @@ class TestRun:
         assert report.startswith("# Executive Board Simulation Report")
         for name in ("r.html", "r_summary.md", "r_actions.csv"):
             assert (sandbox / name).exists()
+
+    @pytest.mark.parametrize("command", [["run", PROMPT, "--html"], ["demo"]])
+    @pytest.mark.parametrize("name", ["r.html", "r.HTML"])
+    def test_html_does_not_replace_a_report_with_the_same_name(self, simulation, sandbox, command, name):
+        assert "Use -o r.md" in invoke(*command, "-o", name, code=1)
+        assert not (sandbox / name).exists()
+        assert simulation.states == []
 
     def test_unknown_export_format_stops_before_the_simulation(self, simulation):
         assert "Unknown export format: pdf" in invoke("run", PROMPT, "-e", "pdf", code=1)
@@ -606,6 +635,16 @@ class TestDiscuss:
     def test_needs_settings(self):
         cli.memory_system.store_conversation(PROMPT, results())
         assert "settings.json not found" in invoke("discuss", code=1)
+
+
+@pytest.mark.parametrize("command", [["run", PROMPT], ["discuss"]])
+def test_settings_path_comes_from_the_environment(simulation, sandbox, monkeypatch, command):
+    cli.memory_system.store_conversation(PROMPT, results())
+    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", "other.json")
+    out = invoke(*command, code=1)  # ./settings.json exists, but the engine does not read it.
+    assert "other.json not found" in out and "OPENEXEC_SETTINGS_PATH" in out
+    (sandbox / "settings.json").rename(sandbox / "other.json")
+    invoke(*command, input="")
 
 
 @pytest.mark.parametrize("path, expected", [

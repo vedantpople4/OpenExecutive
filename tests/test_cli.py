@@ -168,7 +168,7 @@ class TestCLIConfiguration:
             settings = json.load(f)
 
         # Check for expected top-level keys
-        expected_keys = ['ai', 'agents']
+        expected_keys = ['ai']
 
         for key in expected_keys:
             assert key in settings, f"settings should have '{key}' key"
