@@ -44,7 +44,7 @@ def sanitize_prompt(prompt: str, max_length: int = 10000) -> str:
         r'(<\s*script\b[^>]*>.*?<\s*/\s*script\s*>)|'
         r'(<\s*script\b[^>]*>)|'
         r'(javascript:)|'
-        r'(on\w+\s*=)',
+        r'(\bon\w+\s*=\s*["\'])',
         re.IGNORECASE | re.DOTALL
     )
     prompt = injection_pattern.sub('[FILTERED]', prompt)
