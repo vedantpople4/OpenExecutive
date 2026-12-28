@@ -56,6 +56,13 @@ def test_a_reply_that_breaks_off_is_asked_for_again_from_scratch(ask, broken):
     assert post.call_count == 2
 
 
+def test_a_stream_error_gives_the_code_and_not_the_text(ask):
+    failure = {"error": {"message": "Bad prompt: buy Acme?", "code": "context_length"}}
+    with pytest.raises(RuntimeError, match="LLM stream error: context_length") as error:
+        ask(*[stream(failure)] * 10)
+    assert "Acme" not in str(error.value)
+
+
 def test_thinking_without_an_answer_is_an_error(ask):
     with pytest.raises(RuntimeError, match="no 'content'"):
         ask(stream(THINKING))

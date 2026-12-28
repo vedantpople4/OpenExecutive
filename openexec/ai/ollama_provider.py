@@ -107,7 +107,10 @@ class OllamaProvider:
                 chunk = json.loads(data.decode("utf-8"))
                 if chunk.get("error"):
                     # The model failed after the 200 was already sent.
-                    raise requests.exceptions.RequestException(f"LLM stream error: {chunk['error']}")
+                    # Not its message: that can repeat the prompt, and callers print this.
+                    error = chunk["error"]
+                    code = error.get("code") or error.get("type") if isinstance(error, dict) else None
+                    raise requests.exceptions.RequestException(f"LLM stream error: {code or 'no code'}")
                 if not chunk.get("choices"):
                     continue
                 delta = chunk["choices"][0].get("delta") or {}
