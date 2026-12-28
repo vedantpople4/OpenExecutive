@@ -34,7 +34,13 @@ export function ChatPage() {
   // A submit that never reaches the server produces no run and therefore no events, so no
   // projector can ever surface it. Without this the prompt bubble just hangs there forever
   // with no indication anything went wrong.
-  const [submitError, setSubmitError] = useState<{ message: string; parentRunId?: string } | null>(null)
+  const [lastSubmitError, setSubmitError] = useState<{
+    message: string
+    parentRunId?: string
+    onRunId?: string
+  } | null>(null)
+  // Only on the page where the submit failed: on another run's page, "Try again" is about that run.
+  const submitError = lastSubmitError?.onRunId === routeRunId ? lastSubmitError : null
   // The *next* submission's pending parent. The live run keeps its own in activeRun.
   const [continuingFrom, setContinuingFrom] = useState<{ runId: string; prompt: string } | null>(null)
 
@@ -151,6 +157,7 @@ export function ChatPage() {
             ? `Couldn't start this deliberation: ${err.message}`
             : "Couldn't start this deliberation. Check your connection and try again.",
         parentRunId,
+        onRunId: routeRunId,
       })
     } finally {
       setIsSubmitting(false)
@@ -188,7 +195,7 @@ export function ChatPage() {
 
   function handleCancelContinue() {
     setContinuingFrom(null)
-    setSubmitError((error) => error && { message: error.message })
+    setSubmitError((error) => error && { ...error, parentRunId: undefined })
   }
 
   return (

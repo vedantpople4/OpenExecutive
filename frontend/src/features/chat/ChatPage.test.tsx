@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
-import { MemoryRouter, Routes, Route } from 'react-router-dom'
+import { Link, MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ChatPage } from './ChatPage'
 import { HistorySection } from '../sidebar/HistorySection'
@@ -106,6 +106,34 @@ describe('ChatPage, a follow-up', () => {
     for (const [request] of submitPromptMock.mock.calls) {
       expect(request).toMatchObject({ prompt: followUpDecisionDetail.prompt, parentRunId })
     }
+  })
+
+  it('does not mix up a failed submit with the failed follow-up that the user opens next', async () => {
+    submitPromptMock.mockRejectedValue(new Error('Failed to fetch'))
+    const runId = 'follow-up-opened-next'
+    mockDecisionDetails[runId] = { ...followUpDecisionDetail, runId, status: 'error', error_message: 'No answer' }
+    render(
+      <QueryClientProvider client={new QueryClient()}>
+        <MemoryRouter initialEntries={['/']}>
+          <Link to={`/chat/${runId}`}>history</Link>
+          <Routes>
+            <Route path="/" element={<ChatPage />} />
+            <Route path="/chat/:runId" element={<ChatPage />} />
+          </Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    )
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your question' }), { target: { value: 'Unrelated?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask the board' }))
+    await screen.findByText(/Failed to fetch/)
+
+    fireEvent.click(screen.getByRole('link', { name: 'history' }))
+    await screen.findByText('No answer')
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+
+    expect(submitPromptMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({ prompt: followUpDecisionDetail.prompt, parentRunId }),
+    )
   })
 
   it('still shows the earlier decision after the page rejoins a run', async () => {
