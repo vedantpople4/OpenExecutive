@@ -748,9 +748,6 @@ def setup(
             "temperature": 0.7,
             "max_tokens": 4096,
             "timeout": 120
-        },
-        "agents": {
-            "enabled": ["ceo", "cfo", "cto", "cmo"],
         }
     }
 
@@ -781,13 +778,6 @@ def setup(
         tokens = console.input()
         if tokens.strip():
             settings["ai"]["max_tokens"] = int(tokens)
-
-        console.print("\n=== Agent Settings ===")
-        console.print(f"Enabled Agents (default: {', '.join(defaults['agents']['enabled'])}):")
-        agents = console.input()
-        if agents.strip():
-            settings["agents"] = defaults["agents"].copy()
-            settings["agents"]["enabled"] = [a.strip().lower() for a in agents.split(",")]
 
     # Save settings.json
     settings_path = Path("settings.json")

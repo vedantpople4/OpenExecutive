@@ -96,8 +96,7 @@ sudo tee /etc/openexec/settings.json >/dev/null <<'JSON'
     "temperature": 0.7,
     "max_tokens": 8192,
     "timeout": 120
-  },
-  "agents": { "enabled": ["ceo", "cfo", "cto", "cmo"] }
+  }
 }
 JSON
 sudo chmod 600 /etc/openexec/settings.json

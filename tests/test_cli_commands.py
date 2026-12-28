@@ -111,17 +111,16 @@ class TestSetup:
         invoke("setup", "--default")
         settings = json.loads((sandbox / "settings.json").read_text())
         assert settings["ai"]["model"] == "llama3"
-        assert settings["agents"]["enabled"] == ["ceo", "cfo", "cto", "cmo"]
 
     def test_interactive_answers_are_saved(self, sandbox):
-        invoke("setup", input="http://x/v1\nqwen\n0.1\n99\nCEO, cfo\n")
+        # No question about agents: no code reads that setting. Use run --agents.
+        assert "Agents" not in invoke("setup", input="http://x/v1\nqwen\n0.1\n99\n")
         settings = json.loads((sandbox / "settings.json").read_text())
-        assert settings["ai"] == {"base_url": "http://x/v1", "model": "qwen",
-                                  "temperature": 0.1, "max_tokens": 99, "timeout": 120}
-        assert settings["agents"]["enabled"] == ["ceo", "cfo"]
+        assert settings == {"ai": {"base_url": "http://x/v1", "model": "qwen",
+                                   "temperature": 0.1, "max_tokens": 99, "timeout": 120}}
 
     def test_blank_answers_keep_the_ai_defaults(self, sandbox):
-        invoke("setup", input="\n" * 5)
+        invoke("setup", input="\n" * 4)
         ai = json.loads((sandbox / "settings.json").read_text())["ai"]
         assert (ai["model"], ai["temperature"], ai["max_tokens"]) == ("llama3", 0.7, 4096)
 
