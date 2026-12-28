@@ -7,10 +7,13 @@ marker is removed.
 
 import json
 import sys
+from unittest.mock import Mock
 
 import pytest
 
+from openexec.ai.client import AIClient
 from openexec.ai.json_utils import JSONPipeline
+from openexec.ai.ollama_provider import OllamaProvider
 
 
 @pytest.fixture
@@ -38,7 +41,11 @@ class TestParse:
     def test_recovers_data(self, pipeline, raw, expected):
         assert pipeline.parse(raw) == expected
 
-    @pytest.mark.parametrize("raw", ["", "no json here", '{"a": 1'])
+    def test_apostrophes_in_a_comment_and_in_trailing_prose(self, pipeline):
+        raw = '{"a": 1, // it\'s ok\n "b": 2} that\'s it'
+        assert pipeline.parse(raw) == {"a": 1, "b": 2}
+
+    @pytest.mark.parametrize("raw", ["", "no json here", "3 options", '{"a": 1'])
     def test_unparseable_text_raises_without_the_text(self, pipeline, raw):
         with pytest.raises(ValueError, match="Failed to parse") as exc_info:
             pipeline.parse(raw)
@@ -125,3 +132,31 @@ class TestKnownBugs:
     @pytest.mark.xfail(strict=True, reason="_preprocess deletes tabs, joining the words")
     def test_raw_tab_inside_a_string_keeps_words_apart(self, pipeline):
         assert pipeline.parse('{"a": "one\ttwo"}')["a"].split() == ["one", "two"]
+
+    @pytest.mark.xfail(strict=True, reason="text clean-up also changes string values")
+    @pytest.mark.parametrize("raw, expected", [
+        ('{"a": "[x,]"}', {"a": "[x,]"}),
+        ('{"a": "x\n```json\ny"}', {"a": "x\n```json\ny"}),
+        ('{"a": "x\ufeffy"}', {"a": "x\ufeffy"}),
+        ("{'a': 'x } y'} trailing", {"a": "x } y"}),
+        ("{'a': 'x\ty\r\nz'}", {"a": "x\ty\r\nz"}),
+    ], ids=["comma-bracket", "code-fence", "bom", "single-quoted-bracket",
+            "single-quoted-raw-whitespace"])
+    def test_string_values_are_not_changed(self, pipeline, raw, expected):
+        assert pipeline.parse(raw) == expected
+
+    @pytest.mark.xfail(strict=True, raises=AssertionError,
+                       reason="_self_correct deletes fence lines inside strings")
+    @pytest.mark.parametrize("wrap", [AIClient, lambda provider: provider],
+                             ids=["client", "provider"])
+    def test_corrected_string_values_are_not_changed(self, wrap, monkeypatch):
+        client = wrap(OllamaProvider({"base_url": "http://localhost", "model": "m"}))
+        replies = iter(["garbage", '```json\n{"a": "x\n```json\ny"}\n```'])
+
+        def post(*args, **kwargs):
+            response = Mock()
+            response.json.return_value = {"choices": [{"message": {"content": next(replies)}}]}
+            return response
+
+        monkeypatch.setattr("requests.post", post)
+        assert client.complete_json("question") == {"a": "x\n```json\ny"}
