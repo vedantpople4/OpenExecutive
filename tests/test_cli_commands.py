@@ -24,6 +24,7 @@ PROMPT = "Should we expand to Berlin?"
 @pytest.fixture(autouse=True)
 def sandbox(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
+    monkeypatch.delenv("OPENEXEC_SETTINGS_PATH", raising=False)
     # Computed from Path.home() at import, so changing $HOME would not help.
     monkeypatch.setattr(cli, "CONFIG_DIR", tmp_path / "home")
     monkeypatch.setattr(cli, "CONFIG_FILE", tmp_path / "home" / "config.json")
@@ -555,6 +556,16 @@ class TestDiscuss:
     def test_needs_settings(self):
         cli.memory_system.store_conversation(PROMPT, results())
         assert "settings.json not found" in invoke("discuss", code=1)
+
+
+@pytest.mark.parametrize("command", [["run", PROMPT], ["discuss"]])
+def test_settings_path_comes_from_the_environment(simulation, sandbox, monkeypatch, command):
+    cli.memory_system.store_conversation(PROMPT, results())
+    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", "other.json")
+    out = invoke(*command, code=1)  # ./settings.json exists, but the engine does not read it.
+    assert "other.json not found" in out and "OPENEXEC_SETTINGS_PATH" in out
+    (sandbox / "settings.json").rename(sandbox / "other.json")
+    invoke(*command, input="")
 
 
 @pytest.mark.parametrize("path, expected", [

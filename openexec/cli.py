@@ -4,6 +4,7 @@
 import sys
 import json
 import copy
+import os
 import time
 from pathlib import Path
 from typing import Optional, List, Dict, Any
@@ -15,6 +16,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 
 # Import OpenExec modules
 from openexec.agents import register_default_agents, registry, DEFAULT_AGENTS
+from openexec.ai.client import resolve_settings_path
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 from openexec.main import write_report
@@ -167,6 +169,33 @@ def require_output_dir(path: str) -> None:
         console.print(f"ERROR: Output directory does not exist: {output_dir}")
         console.print(f"Create it with: mkdir -p {output_dir}")
         raise typer.Exit(1)
+
+
+def require_settings() -> None:
+    """Exit with a clear message if the settings file that the engine reads does not exist."""
+    settings_path = resolve_settings_path()
+    if settings_path.exists():
+        return
+    console.print(f"ERROR: {settings_path} not found")
+    if os.environ.get("OPENEXEC_SETTINGS_PATH"):
+        # 'openexec setup' writes ./settings.json, which the engine does not read in this case.
+        console.print("OPENEXEC_SETTINGS_PATH sets this path. Correct the variable or create the file.")
+    else:
+        console.print("\nNext step: Run 'openexec setup' to create configuration.")
+        console.print("Or copy the template and edit it:")
+        console.print("  cp settings.example.json settings.json")
+        console.print(SEPARATOR)
+        console.print('''{
+  "ai": {
+    "base_url": "http://localhost:11434/v1",
+    "model": "llama3",
+    "temperature": 0.7,
+    "max_tokens": 4096,
+    "provider": "openai_compatible"
+  }
+}''')
+        console.print(SEPARATOR)
+    raise typer.Exit(1)
 
 
 def parse_active_agents(agents: Optional[str]) -> List[str]:
@@ -475,24 +504,7 @@ def _run_simulation(
     print_section("OpenExec Simulation", f"Decision: {prompt}")
 
     # Validate settings
-    settings_path = Path("settings.json")
-    if not settings_path.exists():
-        console.print("ERROR: settings.json not found")
-        console.print("\nNext step: Run 'openexec setup' to create configuration.")
-        console.print("Or copy the template and edit it:")
-        console.print("  cp settings.example.json settings.json")
-        console.print(SEPARATOR)
-        console.print('''{
-  "ai": {
-    "base_url": "http://localhost:11434/v1",
-    "model": "llama3",
-    "temperature": 0.7,
-    "max_tokens": 4096,
-    "provider": "openai_compatible"
-  }
-}''')
-        console.print(SEPARATOR)
-        raise typer.Exit(1)
+    require_settings()
 
     require_output_dir(output)
     if summary:
@@ -780,10 +792,7 @@ def discuss(
             raise typer.Exit(1)
         conv = memory_system.get_conversation(history[0]["id"])
 
-    if not Path("settings.json").exists():
-        console.print("ERROR: settings.json not found")
-        console.print("Run 'openexec setup' or 'cp settings.example.json settings.json' first.")
-        raise typer.Exit(1)
+    require_settings()
 
     print_section(
         f"Discussing decision {conv['id']} ({conv['timestamp'][:10]})",
