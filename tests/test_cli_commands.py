@@ -148,6 +148,20 @@ class TestDecisionLog:
         assert "(2 results)" in out
         assert "Pricing" not in out
 
+    def test_search_memory_reads_memory_and_shows_the_id(self, sandbox):
+        store_decision(sandbox, "20260101_000000", prompt="Berlin in the log")
+        older = cli.memory_system.store_conversation("Berlin in memory", results())
+        newer = cli.memory_system.store_conversation("Berlin again", results())
+        out = invoke("search", "berlin", "--memory")
+        assert "(2 results)" in out and "in the log" not in out
+        assert out.index(newer) < out.index(older)
+        assert older not in invoke("search", "berlin", "-m", "-n", "1")
+        assert "in memory" not in invoke("search", "berlin")
+        assert "No results found" in invoke("search", "tokyo", "-m")
+
+    def test_search_rejects_memory_with_kb(self):
+        assert "Use --memory or --kb, not both" in invoke("search", "x", "-m", "-k", code=1)
+
     def test_review_defaults_to_latest_and_accepts_a_reference(self, sandbox):
         store_decision(sandbox, "20260101_000000", summary="Old verdict")
         store_decision(sandbox, "20260102_000000", summary="New verdict")

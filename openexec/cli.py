@@ -855,16 +855,42 @@ def history(
 @app.command()
 def search(
     query: str = typer.Argument(..., help="Search query"),
-    memory: bool = typer.Option(True, "-m", "--memory", help="Search memory"),
+    memory: bool = typer.Option(
+        False,
+        "-m", "--memory",
+        help="Search memory (shows the IDs that 'discuss' and 'feedback' use)"
+    ),
     kb: bool = typer.Option(False, "-k", "--kb", help="Search knowledge base"),
     limit: int = typer.Option(10, "-n", "--limit", help="Max results")
 ):
     """
     Search past decisions or knowledge base.
 
-    By default searches stored decisions (prompt + verdict). Use --kb to search
-    the knowledge base instead.
+    By default searches stored decisions (prompt + verdict). Use --memory to
+    search the runs in memory (prompt + verdict + recommendations), or --kb to
+    search the knowledge base instead.
     """
+    if memory and kb:
+        console.print("ERROR: Use --memory or --kb, not both")
+        raise typer.Exit(1)
+
+    if memory:
+        conversations = sorted(memory_system.search_memory(query),
+                               key=lambda c: c["timestamp"], reverse=True)[:limit]
+        console.print(f"\nMemory: {query} ({len(conversations)} results)\n")
+
+        if not conversations:
+            console.print("No results found.")
+            return
+
+        for conv in conversations:
+            console.print(SEPARATOR)
+            console.print(f"ID: {conv['id']} ({conv['timestamp'][:10]})")
+            console.print(f"Prompt: {conv['prompt']}")
+            console.print(f"Verdict: {conv['executive_summary']}")
+        console.print(SEPARATOR)
+        return
+
     if kb:
         # Search knowledge base
         results = knowledge_base.retrieve_relevant(query, limit=limit)
