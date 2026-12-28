@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useQueryClient } from '@tanstack/react-query'
 import { authSession, useAuthSession } from './authSession'
 import './SignOutButton.css'
@@ -20,6 +21,24 @@ function SignOutIcon() {
       <path d="M9 2.5H3.5v11H9" />
       <path d="M7 8h7" />
       <path d="M11.5 5.5L14 8l-2.5 2.5" />
+    </svg>
+  )
+}
+
+function AccountIcon() {
+  return (
+    <svg
+      width="16"
+      height="16"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <circle cx="8" cy="5.5" r="2.75" />
+      <path d="M2.75 14c.6-2.6 2.6-4 5.25-4s4.65 1.4 5.25 4" />
     </svg>
   )
 }
@@ -50,21 +69,31 @@ export function SignOutButton({ collapsed }: { collapsed: boolean }) {
   return (
     <div className={`sign-out${collapsed ? ' sign-out--collapsed' : ''}`}>
       {collapsed ? (
-        <button
-          type="button"
-          className={`sign-out__icon${error ? ' sign-out__icon--failed' : ''}`}
-          onClick={handleSignOut}
-          disabled={pending}
-          aria-label="Sign out"
-          title={error ?? 'Sign out'}
-        >
-          <SignOutIcon />
-        </button>
+        <>
+          <Link to="/account" className="sign-out__icon" aria-label="Your account" title="Your account">
+            <AccountIcon />
+          </Link>
+          <button
+            type="button"
+            className={`sign-out__icon${error ? ' sign-out__icon--failed' : ''}`}
+            onClick={handleSignOut}
+            disabled={pending}
+            aria-label="Sign out"
+            title={error ?? 'Sign out'}
+          >
+            <SignOutIcon />
+          </button>
+        </>
       ) : (
         <div className="sign-out__row">
-          <span className="sign-out__email" title={email ?? undefined}>
-            {email}
-          </span>
+          <Link
+            to="/account"
+            className="sign-out__email"
+            aria-label={email ? `Your account, ${email}` : undefined}
+            title={email ?? undefined}
+          >
+            {email ?? 'Your account'}
+          </Link>
           <button
             type="button"
             className="sign-out__button"

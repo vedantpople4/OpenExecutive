@@ -20,6 +20,8 @@
 .sign-out__email {
   flex: 1;
   min-width: 0;
+  /* The height of a comfortable tap target. */
+  line-height: 2.75rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -52,6 +54,8 @@
   border-radius: 0.375rem;
 }
 
+.sign-out__email:hover,
+.sign-out__email:focus-visible,
 .sign-out__button:hover:not(:disabled),
 .sign-out__button:focus-visible,
 .sign-out__icon:hover:not(:disabled),

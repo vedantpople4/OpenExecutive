@@ -28,13 +28,29 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
     .fn<(options?: { scope: string }) => Promise<{ error: { message: string } | null }>>()
     .mockResolvedValue({ error: null })
   const destroyBackendSession = vi.fn<() => Promise<void>>().mockResolvedValue()
-  const client = { auth: { onAuthStateChange, signInWithPassword, signUp, signInWithOAuth, signOut } }
+  const deleteBackendAccount = vi.fn<() => Promise<void>>().mockResolvedValue()
+  const resetPasswordForEmail = vi.fn().mockResolvedValue({ error: null })
+  const updateUser = vi.fn().mockResolvedValue({ error: null })
+  const initialize = vi.fn().mockResolvedValue({ error: null })
+  const client = {
+    auth: {
+      onAuthStateChange,
+      signInWithPassword,
+      signUp,
+      signInWithOAuth,
+      signOut,
+      resetPasswordForEmail,
+      updateUser,
+      initialize,
+    },
+  }
 
   const auth = createAuthSession({
     mode: 'supabase',
     getSupabaseClient: () => client as unknown as SupabaseClient,
     createBackendSession,
     destroyBackendSession,
+    deleteBackendAccount,
     ...overrides,
   })
 
@@ -51,6 +67,10 @@ function makeHarness(overrides: Partial<AuthSessionDeps> = {}) {
     signInWithOAuth,
     signOut,
     destroyBackendSession,
+    deleteBackendAccount,
+    resetPasswordForEmail,
+    updateUser,
+    initialize,
     emit(event: string, session: FakeSession | null) {
       for (const callback of callbacks) callback(event, session)
     },
@@ -409,5 +429,129 @@ describe('authSession', () => {
 
       await expect(h.auth.signInWithOAuth('github')).rejects.toThrow('Provider is not enabled')
     })
+  })
+})
+
+describe('password recovery', () => {
+  const recovering = { kind: 'signedIn', email: 'vedant@example.com', recovery: true }
+
+  it('asks for the link to come back to this origin', async () => {
+    const h = makeHarness()
+    await h.auth.requestPasswordReset('vedant@example.com')
+    expect(h.resetPasswordForEmail).toHaveBeenCalledWith('vedant@example.com', {
+      redirectTo: window.location.origin,
+    })
+  })
+
+  it.each([
+    ['before the recovery event', ['INITIAL_SESSION', 'PASSWORD_RECOVERY']],
+    ['after the recovery event', ['PASSWORD_RECOVERY', 'INITIAL_SESSION']],
+  ])('is reported when the plain session arrives %s', async (_label, events) => {
+    const pending = deferred()
+    const h = makeHarness()
+    h.createBackendSession.mockReturnValueOnce(pending.promise)
+    h.auth.start()
+
+    for (const event of events) h.emit(event, sessionWith('jwt-one'))
+    pending.resolve()
+
+    await vi.waitFor(() => expect(h.auth.store.getState()).toEqual(recovering))
+    expect(h.createBackendSession).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends when the new password is saved, and not when saving fails', async () => {
+    const h = makeHarness()
+    h.auth.start()
+    h.emit('PASSWORD_RECOVERY', sessionWith('jwt-one'))
+    await vi.waitFor(() => expect(h.auth.store.getState()).toEqual(recovering))
+
+    h.updateUser.mockResolvedValueOnce({ error: { message: 'Too weak' } })
+    await expect(h.auth.updatePassword('123456')).rejects.toThrow('Too weak')
+    expect(h.auth.store.getState()).toEqual(recovering)
+
+    h.updateUser.mockImplementationOnce(async () => {
+      h.emit('USER_UPDATED', sessionWith('jwt-one'))
+      return { error: null }
+    })
+    await h.auth.updatePassword('a better one')
+    expect(h.auth.store.getState()).toEqual({ kind: 'signedIn', email: 'vedant@example.com' })
+  })
+
+  it('ends when another tab saves the new password', async () => {
+    const h = makeHarness()
+    h.auth.start()
+    h.emit('PASSWORD_RECOVERY', sessionWith('jwt-one'))
+    await vi.waitFor(() => expect(h.auth.store.getState()).toEqual(recovering))
+
+    h.emit('USER_UPDATED', sessionWith('jwt-one'))
+    await vi.waitFor(() =>
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedIn', email: 'vedant@example.com' }),
+    )
+  })
+
+  it('does not carry over to the next sign-in', async () => {
+    const h = makeHarness()
+    h.auth.start()
+    h.emit('PASSWORD_RECOVERY', sessionWith('jwt-one'))
+    await vi.waitFor(() => expect(h.auth.store.getState()).toEqual(recovering))
+    await h.auth.revoke()
+
+    h.emit('SIGNED_IN', sessionWith('jwt-two'))
+    await vi.waitFor(() =>
+      expect(h.auth.store.getState()).toEqual({ kind: 'signedIn', email: 'vedant@example.com' }),
+    )
+  })
+
+  it('explains an expired link, whichever is reported first', async () => {
+    const h = makeHarness()
+    h.initialize.mockResolvedValue({
+      error: {
+        name: 'AuthImplicitGrantRedirectError',
+        message: 'Email link is invalid or has expired',
+        details: { error: 'access_denied', code: 'otp_expired' },
+      },
+    })
+    h.auth.start()
+    await vi.waitFor(() =>
+      expect(h.auth.store.getState()).toMatchObject({ reason: { code: 'linkFailed' } }),
+    )
+
+    h.emit('INITIAL_SESSION', null)
+    expect(h.auth.store.getState()).toMatchObject({
+      reason: { code: 'linkFailed', message: expect.stringContaining('expired') },
+    })
+  })
+})
+
+describe('deleteAccount', () => {
+  async function signedInHarness() {
+    const h = makeHarness()
+    h.auth.start()
+    h.emit('SIGNED_IN', sessionWith('jwt-one'))
+    await vi.waitFor(() => expect(h.auth.store.getState().kind).toBe('signedIn'))
+    return h
+  }
+
+  it('deletes on the server, then says why the visitor is signed out', async () => {
+    const h = await signedInHarness()
+
+    await expect(h.auth.deleteAccount()).resolves.toEqual({ ok: true })
+    h.emit('SIGNED_OUT', null)
+
+    expect(h.deleteBackendAccount).toHaveBeenCalledTimes(1)
+    expect(h.signOut).toHaveBeenCalled()
+    expect(h.auth.store.getState()).toEqual({
+      kind: 'signedOut',
+      reason: { code: 'accountDeleted' },
+    })
+  })
+
+  it('keeps the visitor signed in when the server refuses', async () => {
+    const h = await signedInHarness()
+    h.deleteBackendAccount.mockRejectedValue(new Error('No'))
+
+    await expect(h.auth.deleteAccount()).resolves.toEqual({ ok: false, message: 'No' })
+    expect(h.auth.store.getState().kind).toBe('signedIn')
+    expect(h.signOut).not.toHaveBeenCalled()
   })
 })
