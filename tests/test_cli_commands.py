@@ -229,12 +229,11 @@ class TestFeedback:
         empty = cli.memory_system.store_conversation(PROMPT, {"agent_reports": {}})
         assert "No agent recommendations" in invoke("feedback", empty, code=1)
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="performance upper-cases the name; interactive feedback stores it lower-case")
     def test_performance_finds_agents_rated_interactively(self):
         decision = cli.memory_system.store_conversation(PROMPT, results())
         invoke("feedback", decision, input="5\nit worked\n")
-        assert "Average Rating: 5.0" in invoke("performance", "cfo")
+        self.rate("-r", "3", "-o", "it failed")
+        assert "Average Rating: 4.0/5.0 Total Ratings: 2" in invoke("performance", "cfo")
 
 
 class TestKnowledgeBase:
@@ -268,22 +267,19 @@ class TestKnowledgeBase:
         (sandbox / "binary.md").write_bytes(b"\xff\xfe\xff")
         assert "ERROR: Failed" in invoke("kb-ingest", "binary.md", code=1)
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="list-docs calls kb_list() directly, so category is a typer OptionInfo")
     def test_list_docs_alias(self, doc):
         invoke("kb-ingest", doc)
         assert "(1 documents)" in invoke("list-docs")
+        assert "(0 documents)" in invoke("list-docs", "-c", "legal")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="ingest calls kb_ingest() directly, so title is an unserialisable OptionInfo")
     def test_ingest_alias(self, doc):
-        invoke("ingest", doc)
+        invoke("ingest", doc, "-c", "finance")
+        assert "category: finance" in invoke("kb-list")
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="the title is saved under metadata but read from the top level")
     def test_custom_title_is_shown(self, doc):
         invoke("kb-ingest", doc, "-t", "Runway Plan")
-        assert "Runway Plan" in invoke("kb-list")
+        for command in (["kb-list"], ["kb-search", "runway"]):
+            assert "Runway Plan" in invoke(*command)
 
 
 class TestDemo:
@@ -312,11 +308,20 @@ class TestDryRun:
         out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
         assert "Estimated cost: $" in out and "Estimated time" not in out
 
-    @pytest.mark.xfail(strict=True, raises=AssertionError,
-                       reason="estimate_cost returns None for a price of 0, which is then formatted as a float")
+    def test_price_from_saved_settings(self):
+        invoke("config", "set", "estimate.price_per_call", "0.5")
+        assert "Estimated cost: $" in invoke("run", PROMPT, "--dry-run")
+
+    def test_saved_settings_without_estimates_keep_the_default_time(self):
+        cli.CONFIG_DIR.mkdir()
+        cli.CONFIG_FILE.write_text('{"default_output": "x.md"}')
+        assert "Estimated time" in invoke("run", PROMPT, "--dry-run")
+
     def test_free_model(self, sandbox):
-        (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0}}')
-        invoke("run", PROMPT, "--dry-run", "-c", "c.json")
+        (sandbox / "c.json").write_text('{"estimate": {"price_per_call": 0, "seconds_per_call": 0}}')
+        out = invoke("run", PROMPT, "--dry-run", "-c", "c.json")
+        assert "Estimated LLM calls:" in out
+        assert "Estimated cost" not in out and "Estimated time" not in out
 
 
 @pytest.fixture

@@ -387,19 +387,19 @@ def _run_simulation(
         )
 
         # Cost + ETA come from config (estimate block), not hardcoded
-        cfg = get_default_config()
+        cfg = {**get_default_config(), **load_config()}
         if config_override and config_override.exists():
             with open(config_override) as f:
                 cfg.update(json.load(f))
         est = cfg.get("estimate", {})
         price = est.get("price_per_call")
         secs = est.get("seconds_per_call")
-        if price is not None:
-            lo, hi = estimate_cost(min_calls, price), estimate_cost(max_calls, price)
+        lo, hi = estimate_cost(min_calls, price), estimate_cost(max_calls, price)
+        if lo is not None:
             console.print(f"Estimated cost: ${lo:.4f}-${hi:.4f} "
                           f"(price_per_call=${price})")
-        if secs is not None:
-            lo, hi = estimate_eta(min_calls, secs), estimate_eta(max_calls, secs)
+        lo, hi = estimate_eta(min_calls, secs), estimate_eta(max_calls, secs)
+        if lo is not None:
             console.print(f"Estimated time: {lo}-{hi}")
         if price is None:
             console.print(
@@ -1077,6 +1077,7 @@ def feedback(
 # Knowledge Base Commands
 # ==============================
 
+@app.command("list-docs", help="Alias for kb-list.")
 @app.command("kb-list")
 def kb_list(
     category: Optional[str] = typer.Option(None, "-c", "--category", help="Filter by category")
@@ -1099,6 +1100,7 @@ def kb_list(
     console.print(SEPARATOR)
 
 
+@app.command("ingest", help="Alias for kb-ingest.")
 @app.command("kb-ingest")
 def kb_ingest(
     file_path: str = typer.Argument(..., help="File to ingest"),
@@ -1170,25 +1172,6 @@ def kb_stats():
     console.print(f"Chunks: {stats['total_chunks']}")
     console.print(f"Categories: {', '.join(stats['categories'])}")
     console.print(f"Last Updated: {stats['last_updated'][:19] if stats['last_updated'] else 'Never'}")
-
-
-# ==============================
-# Aliases for common commands
-# ==============================
-
-@app.command()
-def list_docs():
-    """Alias for kb-list."""
-    kb_list()
-
-
-@app.command()
-def ingest(
-    file_path: str = typer.Argument(..., help="File to ingest"),
-    category: str = typer.Option("general", "-c", "--category", help="Document category")
-):
-    """Alias for kb-ingest."""
-    kb_ingest(file_path, category)
 
 
 # ==============================

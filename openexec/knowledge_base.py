@@ -156,6 +156,7 @@ class KnowledgeBase:
         doc_metadata = {
             "id": doc_id,
             "filename": file_path.name,
+            "title": (metadata or {}).get("title") or file_path.name,
             "category": category,
             "ingested_at": datetime.now().isoformat(),
             "size": len(content),
