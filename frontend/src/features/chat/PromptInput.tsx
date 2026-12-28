@@ -16,6 +16,9 @@ interface PromptInputProps {
 }
 
 const MAX_TEXTAREA_HEIGHT = 200
+/** The server refuses more (backend/app/models/decisions.py). Not a maxLength attribute, which
+ * would cut pasted text without telling anyone. */
+const MAX_PROMPT_LENGTH = 10_000
 const listFormat = new Intl.ListFormat('en', { type: 'conjunction' })
 
 /** Grows the textarea to fit its content, up to a cap, then lets it scroll.
@@ -46,10 +49,12 @@ export function PromptInput({
   const id = useId()
   const selectedAgents = useRunStore((s) => s.selectedAgents)
   const teamModeEnabled = useRunStore((s) => s.teamModeEnabled)
+  const excess = value.trim().length - MAX_PROMPT_LENGTH
+  const isTooLong = excess > 0
   useAutoGrow(textareaRef, value)
 
   function submit() {
-    if (isStreaming || isSubmitting || selectedAgents.length === 0) return
+    if (isStreaming || isSubmitting || selectedAgents.length === 0 || isTooLong) return
     const trimmed = value.trim()
     if (!trimmed) {
       textareaRef.current?.focus()
@@ -85,6 +90,7 @@ export function PromptInput({
           ref={textareaRef}
           className="prompt-input__textarea"
           aria-describedby={`${id}-hint`}
+          aria-invalid={isTooLong || undefined}
           value={value}
           onChange={(e) => onChange(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -99,7 +105,7 @@ export function PromptInput({
           <button
             type="submit"
             className="button button--action"
-            disabled={isSubmitting || selectedAgents.length === 0}
+            disabled={isSubmitting || selectedAgents.length === 0 || isTooLong}
           >
             {isSubmitting ? 'Sending…' : 'Ask the board'}
           </button>
@@ -108,6 +114,11 @@ export function PromptInput({
       <p id={`${id}-hint`} className="prompt-input__hint">
         {selectedAgents.length === 0 ? (
           <span className="prompt-input__problem">Choose at least one executive to take part.</span>
+        ) : isTooLong ? (
+          <span className="prompt-input__problem" role="alert">
+            Your question is too long. Remove {excess.toLocaleString('en')}{' '}
+            {excess === 1 ? 'character' : 'characters'}.
+          </span>
         ) : isStreaming ? (
           'You can send this once the board has finished.'
         ) : (

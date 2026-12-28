@@ -69,3 +69,12 @@ create table if not exists events (
     payload      jsonb not null default '{}'::jsonb,
     primary key (aggregate_id, sk)
 );
+
+-- One row for each deliberation started in the last 24 hours, for the caps in
+-- app/repositories/decisions.py. No reference to decisions, on purpose: a user
+-- who deletes a decision must not get the allowance back.
+create table if not exists run_starts (
+    id         bigint      generated always as identity primary key,
+    user_id    text        not null,
+    created_at timestamptz not null default now()
+);

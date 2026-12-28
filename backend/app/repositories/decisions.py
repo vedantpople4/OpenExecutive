@@ -16,6 +16,7 @@ from typing import Any
 
 from psycopg.types.json import Json
 
+from app.config import RunLimits
 from app.db import connection, to_iso
 
 logger = logging.getLogger(__name__)
@@ -55,15 +56,64 @@ def _decode_cursor(cursor: str) -> tuple[str, str]:
     return created_at, run_id
 
 
+class RunLimitReached(Exception):
+    """The caller may not start another run now. The message is for the user."""
+
+
+# Any constant works; it only has to be the same for every caller.
+_RUN_LIMIT_LOCK = 7_310_001
+
+
+def _claim_run(conn: Any, user_id: str, limits: RunLimits) -> None:
+    """Check every cap and record the start, or raise RunLimitReached.
+
+    Starts are counted in run_starts and not in decisions, because a user can
+    delete a decision and would get the allowance back.
+    """
+    # Request handlers run in parallel threads. Without the lock, two requests
+    # could both read a count below the cap and both start.
+    conn.execute("SELECT pg_advisory_xact_lock(%s)", (_RUN_LIMIT_LOCK,))
+    conn.execute("DELETE FROM run_starts WHERE created_at < now() - interval '1 day'")
+    counts = conn.execute(
+        """
+        SELECT
+            (SELECT count(*) FROM decisions
+                WHERE user_id = %(user)s AND status = 'running') AS active,
+            count(*) FILTER (WHERE user_id = %(user)s) AS today,
+            count(*) AS total
+        FROM run_starts
+        """,
+        {"user": user_id},
+    ).fetchone()
+    if counts["active"] >= limits.active_per_user:
+        raise RunLimitReached(
+            f"You already have {counts['active']} deliberations in progress. "
+            "Wait for one to finish, or stop one."
+        )
+    if counts["today"] >= limits.daily_per_user:
+        raise RunLimitReached(
+            f"You have reached the limit of {limits.daily_per_user} deliberations in 24 hours. "
+            "Try again later."
+        )
+    if counts["total"] >= limits.daily_total:
+        raise RunLimitReached(
+            "OpenExec has reached its limit of deliberations for now. Try again later."
+        )
+    conn.execute("INSERT INTO run_starts (user_id) VALUES (%s)", (user_id,))
+
+
 def create_decision(
     prompt: str,
     agents: list[str],
     team_mode_enabled: bool,
     parent_run_id: str | None,
     user_id: str,
+    limits: RunLimits | None = None,
 ) -> str:
     run_id = f"run-{uuid.uuid4().hex[:12]}"
     with connection() as conn:
+        if limits is not None:
+            _claim_run(conn, user_id, limits)
         conn.execute(
             """
             INSERT INTO decisions

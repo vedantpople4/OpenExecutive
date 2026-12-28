@@ -1,6 +1,7 @@
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 
 from app.auth import get_current_user, verify_origin
+from app.config import get_settings
 from app.models.decisions import (
     DecisionDetail,
     DecisionListResponse,
@@ -32,13 +33,22 @@ def submit_decision(
     ):
         raise HTTPException(status_code=404, detail=f"parentRunId not found: {request.parent_run_id}")
 
-    run_id = repo.create_decision(
-        prompt=request.prompt,
-        agents=request.agents,
-        team_mode_enabled=request.team_mode_enabled,
-        parent_run_id=request.parent_run_id,
-        user_id=user_id,
-    )
+    limits = get_settings().run_limits
+    if len(orchestration.held_run_ids()) >= limits.max_queued:
+        raise HTTPException(
+            status_code=429, detail="The board has too many questions in the queue. Try again later."
+        )
+    try:
+        run_id = repo.create_decision(
+            prompt=request.prompt,
+            agents=request.agents,
+            team_mode_enabled=request.team_mode_enabled,
+            parent_run_id=request.parent_run_id,
+            user_id=user_id,
+            limits=limits,
+        )
+    except repo.RunLimitReached as exc:
+        raise HTTPException(status_code=429, detail=str(exc)) from exc
     background_tasks.add_task(
         orchestration.run_deliberation,
         run_id,

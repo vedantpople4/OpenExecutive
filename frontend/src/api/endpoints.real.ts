@@ -10,6 +10,13 @@ import type {
 import { ApiError, API_BASE_URL } from './client'
 import type { CompareResult, RegisterSummary } from './types'
 
+/** The server's own explanation, when it is written for a person. A 422 carries a list of field
+ * errors instead, and a proxy error carries no JSON at all. */
+async function readDetail(response: Response): Promise<string | undefined> {
+  const body = (await response.json().catch(() => null)) as { detail?: unknown } | null
+  return typeof body?.detail === 'string' ? body.detail : undefined
+}
+
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -21,7 +28,8 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   })
   if (!response.ok) {
     throw new ApiError(
-      `${init?.method ?? 'GET'} ${path} failed: ${response.status} ${response.statusText}`,
+      (await readDetail(response)) ??
+        `${init?.method ?? 'GET'} ${path} failed: ${response.status} ${response.statusText}`,
       response.status,
     )
   }
@@ -85,10 +93,7 @@ export async function deleteDecision(runId: string): Promise<void> {
     credentials: 'include',
   })
   if (!response.ok) {
-    const detail = await response
-      .json()
-      .then((body: { detail?: string }) => body.detail)
-      .catch(() => undefined)
+    const detail = await readDetail(response)
     throw new ApiError(detail ?? `Could not delete this decision (${response.status})`, response.status)
   }
 }

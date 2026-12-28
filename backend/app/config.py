@@ -10,6 +10,20 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
+class RunLimits:
+    """Caps on starting deliberations. Each run is 5-26 paid model calls."""
+
+    active_per_user: int
+    daily_per_user: int
+    # Sign-up is open, so a new account gets a new per-user allowance. This is
+    # the only cap that bounds the total bill.
+    daily_total: int
+    # Each queued run holds one of Starlette's 40 worker threads while it waits,
+    # and every sync route (including /health) shares them. Keep well below 40.
+    max_queued: int
+
+
+@dataclass(frozen=True)
 class Settings:
     # Supabase: use the session-pooler string. See the note in app/db.py.
     database_url: str
@@ -25,6 +39,8 @@ class Settings:
     session_cookie_name: str
     # Signs the backend's own session cookie. See app/auth.py.
     session_secret: str
+    # What one user, and everyone together, may start. See app/repositories/decisions.py.
+    run_limits: RunLimits
 
 
 # Read once at import, not per call, so an unset OPENEXEC_SESSION_SECRET gives a
@@ -62,4 +78,10 @@ def get_settings() -> Settings:
         supabase_jwks_url=os.environ.get("SUPABASE_JWKS_URL", DEFAULT_SUPABASE_JWKS_URL),
         session_cookie_name=os.environ.get("OPENEXEC_SESSION_COOKIE", "oe_session"),
         session_secret=os.environ.get("OPENEXEC_SESSION_SECRET", _EPHEMERAL_SESSION_SECRET),
+        run_limits=RunLimits(
+            active_per_user=int(os.environ.get("OPENEXEC_MAX_ACTIVE_RUNS_PER_USER", "3")),
+            daily_per_user=int(os.environ.get("OPENEXEC_MAX_DAILY_RUNS_PER_USER", "20")),
+            daily_total=int(os.environ.get("OPENEXEC_MAX_DAILY_RUNS_TOTAL", "100")),
+            max_queued=int(os.environ.get("OPENEXEC_MAX_QUEUED_RUNS", "15")),
+        ),
     )
