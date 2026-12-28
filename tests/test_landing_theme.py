@@ -43,6 +43,6 @@ def test_header_and_footer_colours_match_the_sidebar():
 def test_no_colour_is_written_outside_the_copies():
     rules = LANDING.replace(LIGHT, "").replace(DARK, "")
     assert COLOUR.findall(rules) == []
-    for page in ("index.html", "app.html"):
+    for page in ("index.html", "app.html", "404.html"):
         styles = re.findall(r'style="([^"]*)"|<style.*?</style>', (ROOT / "landing" / page).read_text(encoding="utf-8"), re.S)
         assert COLOUR.findall(" ".join(styles)) == []

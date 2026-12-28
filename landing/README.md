@@ -1,6 +1,6 @@
 # OpenExec landing page
 
-Static marketing site: `index.html` + `app.html` + `styles.css`, no build
+Static marketing site: `index.html` + `app.html` + `404.html` + `styles.css`, no build
 step, no dependencies, no framework. It lives in this repo but deploys as its
 **own** Vercel project, separate from `frontend/` (the actual Vite/React app)
 and `backend/`. Nothing here imports from or builds against either.
@@ -69,7 +69,8 @@ Link previews and search engines need full URLs. Change
 |---|---|
 | `index.html` | Full page markup: hero with a sample decision, how it works, the board, a sample deliberation, closing CTA |
 | `app.html` | The "coming soon" page the CTAs open |
-| `styles.css` | All styling, for both pages |
+| `404.html` | The page for an unknown address. Its file paths start with `/`, because Vercel shows it at any depth |
+| `styles.css` | All styling, for all pages |
 | `favicon.svg` | The browser tab icon |
 | `og-image.png` | The 1200x630 link preview image. It repeats the hero text, so replace it if that text changes |
 | `fonts/` | Literata and Atkinson Hyperlegible Next, the app's fonts, with their licences |
