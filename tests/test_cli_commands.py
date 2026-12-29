@@ -145,6 +145,31 @@ class TestDecisionLog:
     def test_limit_must_be_1_or_more(self, command):
         invoke(*command, "-n", "0", code=2)
 
+    def test_a_placeholder_score_is_not_shown_as_a_score(self, sandbox):
+        store_decision(sandbox, "20260101_000000", score=0.65)
+        store_decision(sandbox, "20260102_000000", score=0.9)
+        path = sandbox / "decisions" / "decision_20260101_000000.json"
+        record = json.loads(path.read_text())
+        record["results"]["agent_reports"]["cfo"]["is_fallback"] = True
+        path.write_text(json.dumps(record))
+
+        assert "CFO: no answer -> 0.90 (n/a)" in invoke("compare", "2", "1")
+        assert "CFO: 0.90 (n=1)" in invoke("register")
+        assert "CFO:no answer" in invoke("history")
+
+    def test_no_scores_at_all(self, sandbox):
+        store_decision(sandbox, "20260101_000000")
+        path = sandbox / "decisions" / "decision_20260101_000000.json"
+        record = json.loads(path.read_text())
+        record["results"]["agent_reports"]["cfo"]["is_fallback"] = True
+        path.write_text(json.dumps(record))
+
+        assert "Agent alignment: no scores yet." in invoke("register")
+        assert "CFO: no answer -> no answer (n/a)" in invoke("compare", "1", "1")
+        record["results"]["agent_reports"] = {}
+        path.write_text(json.dumps(record))
+        assert "No scores to compare." in invoke("compare", "1", "1")
+
     def test_search_matches_prompt_or_verdict(self, sandbox):
         store_decision(sandbox, "20260101_000000", prompt="Berlin office")
         store_decision(sandbox, "20260102_000000", prompt="Hiring", summary="Look at BERLIN first")

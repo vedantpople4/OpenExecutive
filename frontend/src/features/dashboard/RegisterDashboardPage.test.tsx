@@ -67,7 +67,7 @@ describe('RegisterDashboardPage', () => {
     getRegisterDashboard.mockResolvedValue({ ...summary, top_risks: [], agent_alignment: {}, per_month: [] })
     renderWithProviders(<RegisterDashboardPage />)
     expect(await screen.findByText('No recurring risks yet.')).toBeInTheDocument()
-    expect(screen.getByText('No data yet.')).toBeInTheDocument()
+    expect(screen.getByText('No alignment scores yet.')).toBeInTheDocument()
     expect(screen.getByText('No activity yet.')).toBeInTheDocument()
   })
 

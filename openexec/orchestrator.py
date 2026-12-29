@@ -507,6 +507,7 @@ class Orchestrator:
                             "recommendations": report.recommendations,
                             "risks": report.risks,
                             "alignment_score": report.alignment_score,
+                            "is_fallback": report.is_fallback,
                             "round_number": 0,
                         }
                     ))

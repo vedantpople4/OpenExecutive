@@ -10,6 +10,8 @@ import json
 from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
+from openexec.utils import real_score, score_text
+
 
 def load_decision(ref: Any, log_dir: str = "decisions") -> Dict[str, Any]:
     """Resolve a reference to a stored decision record and load it.
@@ -123,19 +125,23 @@ def diff_decisions(old_rec: Dict[str, Any], new_rec: Dict[str, Any]) -> Dict[str
         "actions_removed": actions_removed,
         "risks_added": risks_added,
         "risks_removed": risks_removed,
-        "agent_scores": _agent_score_deltas(old_results, new_results),
+        "agent_scores": agent_score_deltas(old_results, new_results),
     }
 
 
-def _agent_score_deltas(old_results: Dict[str, Any], new_results: Dict[str, Any]) -> List[Dict[str, Any]]:
-    """Per-agent alignment-score delta: old, new, and change (new - old)."""
+def agent_score_deltas(old_results: Dict[str, Any], new_results: Dict[str, Any]) -> List[Dict[str, Any]]:
+    """Per-agent alignment-score delta: old, new, and change (new - old).
+
+    A score is None for a placeholder and for an agent that was not in the run.
+    `old_no_answer` and `new_no_answer` are true only for a placeholder.
+    """
     old_reports: Dict[str, Any] = old_results.get("agent_reports", {})
     new_reports: Dict[str, Any] = new_results.get("agent_reports", {})
     agents = sorted(set(old_reports) | set(new_reports))
     deltas = []
     for agent in agents:
-        old_score = old_reports.get(agent, {}).get("alignment_score")
-        new_score = new_reports.get(agent, {}).get("alignment_score")
+        old_report, new_report = old_reports.get(agent, {}), new_reports.get(agent, {})
+        old_score, new_score = real_score(old_report), real_score(new_report)
         delta = None
         if old_score is not None and new_score is not None:
             delta = round(new_score - old_score, 2)
@@ -144,6 +150,8 @@ def _agent_score_deltas(old_results: Dict[str, Any], new_results: Dict[str, Any]
             "old": old_score,
             "new": new_score,
             "delta": delta,
+            "old_no_answer": bool(old_report.get("is_fallback")),
+            "new_no_answer": bool(new_report.get("is_fallback")),
         })
     return deltas
 
@@ -209,10 +217,7 @@ def describe_decision(rec: Dict[str, Any], index: int = 1, total: int = 1) -> st
 
     reports = results.get("agent_reports", {})
     if reports:
-        parts = []
-        for agent in sorted(reports):
-            score = reports[agent].get("alignment_score")
-            parts.append(f"{agent.upper()}:{score:.2f}" if score is not None else f"{agent.upper()}:n/a")
+        parts = [f"{agent.upper()}:{score_text(reports[agent])}" for agent in sorted(reports)]
         lines.append("Alignment: " + " | ".join(parts))
 
     return "\n".join(lines)

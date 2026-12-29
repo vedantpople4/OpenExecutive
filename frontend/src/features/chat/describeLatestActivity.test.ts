@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { describeLatestActivity } from './describeLatestActivity'
 import { projectEventsToCards } from './projectEventsToCards'
 import { buildMockTimeline } from '../../api/mock/timeline'
+import type { AgentReportGeneratedEvent } from '../../api/types'
 
 const AGENTS = ['ceo', 'cfo', 'cto', 'cmo'] as const
 
@@ -25,6 +26,15 @@ describe('describeLatestActivity', () => {
     const cards = cardsAfter((t) => t === 'agent_report_generated')
     const said = describeLatestActivity(cards)
     expect(said).toMatch(/[A-Z]+ reported, \d+ percent alignment\.$/)
+  })
+
+  it('announces a placeholder as no answer, without a score', () => {
+    const timeline = buildMockTimeline('run-1', 'test prompt', [...AGENTS])
+    const at = timeline.findIndex((e) => e.type === 'agent_report_generated')
+    const event = timeline[at] as AgentReportGeneratedEvent
+    const failed = { ...event, report_data: { ...event.report_data, is_fallback: true } }
+    const said = describeLatestActivity(projectEventsToCards([...timeline.slice(0, at), failed]))
+    expect(said).toMatch(/: [A-Z]+ did not answer\.$/)
   })
 
   it('announces the decision once the board converges, over any phase detail', () => {

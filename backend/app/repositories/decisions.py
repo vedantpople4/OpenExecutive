@@ -14,6 +14,7 @@ import logging
 import uuid
 from typing import Any
 
+from openexec.utils import real_score
 from psycopg.types.json import Json
 
 from app.config import RunLimits
@@ -285,10 +286,6 @@ def _result_fields(
         "executive_summary": final_results.get("executive_summary", ""),
         "decision_point": final_results.get("decision_point"),
         "top_risks": overall_risk_assessment[:3],
-        "agent_alignment": {
-            name: float(report.get("alignment_score", 0.5))
-            for name, report in agent_reports.items()
-        },
         "action_item_count": len(action_items),
     }
 
@@ -469,7 +466,12 @@ def to_summary(item: dict[str, Any], has_children_flag: bool) -> dict[str, Any]:
         "executiveSummary": item.get("executive_summary"),
         "actionItemCount": int(item.get("action_item_count", 0)),
         "topRisks": list(item.get("top_risks", [])),
-        "agentAlignment": {k: float(v) for k, v in item.get("agent_alignment", {}).items()},
+        # Not from the `agent_alignment` of an old row, which also has placeholder scores.
+        "agentAlignment": {
+            name: score
+            for name, report in item.get("agent_reports", {}).items()
+            if (score := real_score(report)) is not None
+        },
         "parentRunId": item.get("parent_run_id"),
         "hasChildren": has_children_flag,
         "status": item.get("status"),

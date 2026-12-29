@@ -44,8 +44,11 @@ export function AgentReportCard({ entry, headingLevel = 3 }: AgentReportCardProp
       <div className="agent-report-card__speaker">
         <RoleBadge name={agentName} />
         {parentCXO && <span className="agent-report-card__parent">Reports to {parentCXO.toUpperCase()}</span>}
-        {report.is_fallback && <span className="agent-report-card__fallback-badge">Placeholder: the model did not answer</span>}
-        <AlignmentScoreMeter score={report.alignment_score} />
+        {report.is_fallback ? (
+          <span className="agent-report-card__fallback-badge">Placeholder: the model did not answer</span>
+        ) : (
+          <AlignmentScoreMeter score={report.alignment_score} />
+        )}
       </div>
       <div className="agent-report-card__content">
         <Title className="agent-report-card__title">{report.title}</Title>

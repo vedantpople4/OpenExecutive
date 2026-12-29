@@ -9,7 +9,7 @@ executes.
 import html
 from typing import Any, Dict, List
 
-from openexec.utils import extract_action_items
+from openexec.utils import extract_action_items, score_text
 
 
 def _esc(text: Any) -> str:
@@ -70,9 +70,7 @@ def render_html_report(results: Dict[str, Any]) -> str:
             if grounding.get("ungrounded"):
                 line += f" — unverified: {_esc(', '.join(grounding['ungrounded'][:5]))}"
             parts.append(f"<p class=\"meta\">Grounding: {line}</p>")
-        score = report.get("alignment_score")
-        if score is not None:
-            parts.append(f"<p class=\"meta\">Alignment Score: {score:.2f}</p>")
+        parts.append(f"<p class=\"meta\">Alignment Score: {score_text(report)}</p>")
         agent_sections.append('<section class="card">' + "\n".join(parts) + "</section>")
 
     action_items = extract_action_items(results)

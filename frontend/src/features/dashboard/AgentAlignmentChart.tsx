@@ -8,7 +8,7 @@ interface AgentAlignmentChartProps {
 
 export function AgentAlignmentChart({ alignment }: AgentAlignmentChartProps) {
   const entries = Object.entries(alignment)
-  if (entries.length === 0) return <p className="agent-alignment-chart__empty">No data yet.</p>
+  if (entries.length === 0) return <p className="agent-alignment-chart__empty">No alignment scores yet.</p>
 
   return (
     <div className="agent-alignment-chart">
@@ -28,7 +28,7 @@ export function AgentAlignmentChart({ alignment }: AgentAlignmentChartProps) {
             />
           </div>
           <span className="agent-alignment-chart__value">{Math.round(stat.mean * 100)}%</span>
-          <span className="agent-alignment-chart__samples">{stat.samples} samples</span>
+          <span className="agent-alignment-chart__samples">{stat.samples} {stat.samples === 1 ? 'sample' : 'samples'}</span>
         </div>
       ))}
     </div>

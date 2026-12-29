@@ -4,7 +4,7 @@ import os
 import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta
-from typing import Any
+from typing import Any, Optional
 
 try:
     import fcntl
@@ -85,6 +85,24 @@ def sanitize_prompt(prompt: str, max_length: int = 10000) -> str:
     prompt = re.sub(r'\s+', ' ', prompt).strip()
 
     return prompt
+
+
+def real_score(report: dict[str, Any]) -> Optional[float]:
+    """The alignment score that the executive gave, or None.
+
+    Use this for each reader of a saved report. A placeholder report has a number
+    in `alignment_score`, but the engine invented that number. A report from before
+    the `is_fallback` key counts as an answer.
+    """
+    return None if report.get("is_fallback") else report.get("alignment_score")
+
+
+def score_text(report: dict[str, Any]) -> str:
+    """The score for a text view. "n/a" means that the report has no score."""
+    if report.get("is_fallback"):
+        return "no answer"
+    score = report.get("alignment_score")
+    return "n/a" if score is None else f"{score:.2f}"
 
 
 def _dedup_action_items(action_items):

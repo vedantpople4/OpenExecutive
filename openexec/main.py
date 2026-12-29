@@ -9,7 +9,7 @@ that cli.py imports.
 
 from typing import Any
 
-from openexec.utils import extract_action_items
+from openexec.utils import extract_action_items, real_score, score_text
 
 
 def write_report(results: dict[str, Any], output_path: str) -> None:
@@ -184,14 +184,16 @@ def write_report(results: dict[str, Any], output_path: str) -> None:
                     line += f" — unverified: {', '.join(grounding['ungrounded'][:5])}"
                 f.write(f"{line}\n\n")
 
-            score = report['alignment_score']
-            if score >= 0.8:
-                interpretation = "High confidence (data is solid)"
+            score = real_score(report)
+            if score is None:
+                interpretation = ""
+            elif score >= 0.8:
+                interpretation = " — High confidence (data is solid)"
             elif score >= 0.5:
-                interpretation = "Moderate confidence (some uncertainty)"
+                interpretation = " — Moderate confidence (some uncertainty)"
             else:
-                interpretation = "Low confidence (thin data, high uncertainty)"
-            f.write(f"**Alignment Score:** {score:.2f} — {interpretation}\n\n")
+                interpretation = " — Low confidence (thin data, high uncertainty)"
+            f.write(f"**Alignment Score:** {score_text(report)}{interpretation}\n\n")
             f.write("---\n\n")
 
         if results.get('synthesized_recommendations'):

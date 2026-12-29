@@ -7,6 +7,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from openexec.compare import agent_score_deltas
+
 
 def _norm(text: str) -> str:
     return " ".join(text.split()).lower()
@@ -62,20 +64,5 @@ def diff_decisions(old_item: dict[str, Any], new_item: dict[str, Any]) -> dict[s
         "actions_removed": actions_removed,
         "risks_added": risks_added,
         "risks_removed": risks_removed,
-        "agent_scores": _agent_score_deltas(old_item, new_item),
+        "agent_scores": agent_score_deltas(old_item, new_item),
     }
-
-
-def _agent_score_deltas(old_item: dict[str, Any], new_item: dict[str, Any]) -> list[dict[str, Any]]:
-    old_reports: dict[str, Any] = old_item.get("agent_reports", {})
-    new_reports: dict[str, Any] = new_item.get("agent_reports", {})
-    agents = sorted(set(old_reports) | set(new_reports))
-    deltas = []
-    for agent in agents:
-        old_score = old_reports.get(agent, {}).get("alignment_score")
-        new_score = new_reports.get(agent, {}).get("alignment_score")
-        delta = None
-        if old_score is not None and new_score is not None:
-            delta = round(float(new_score) - float(old_score), 2)
-        deltas.append({"agent": agent, "old": old_score, "new": new_score, "delta": delta})
-    return deltas

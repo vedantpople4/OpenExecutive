@@ -1026,7 +1026,9 @@ def register():
         for agent, stats in reg["agent_alignment"].items():
             console.print(f"  {agent.upper()}: {stats['mean']:.2f} "
                           f"(n={stats['samples']})")
-        console.print("")
+    else:
+        console.print("Agent alignment: no scores yet.")
+    console.print("")
 
     if reg["per_month"]:
         console.print("Activity by month:")
@@ -1454,9 +1456,12 @@ def compare(
         console.print("")
 
     console.print("Agent alignment deltas (new - old):")
+    if not diff["agent_scores"]:
+        console.print("  No scores to compare.")
     for s in diff["agent_scores"]:
-        old_v = f"{s['old']:.2f}" if s["old"] is not None else "n/a"
-        new_v = f"{s['new']:.2f}" if s["new"] is not None else "n/a"
+        old_v, new_v = (
+            "no answer" if s[f"{side}_no_answer"] else "n/a" if s[side] is None else f"{s[side]:.2f}"
+            for side in ("old", "new"))
         delta = f"{s['delta']:+.2f}" if s["delta"] is not None else "n/a"
         console.print(f"  {s['agent'].upper()}: {old_v} -> {new_v} ({delta})")
     console.print(SEPARATOR)

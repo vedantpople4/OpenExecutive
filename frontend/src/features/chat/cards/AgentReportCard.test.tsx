@@ -41,6 +41,8 @@ describe('AgentReportCard', () => {
       />,
     )
     expect(screen.getByText('Placeholder: the model did not answer')).toBeInTheDocument()
+    expect(screen.queryByText('80%')).not.toBeInTheDocument()
+    expect(screen.queryByText('Alignment')).not.toBeInTheDocument()
     expect(screen.getByText('Financial Analyst')).toBeInTheDocument()
     expect(screen.getByText('Reports to CFO')).toBeInTheDocument()
   })

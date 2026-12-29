@@ -36,6 +36,7 @@ export function describeLatestActivity(cards: TranscriptCard[]): string | null {
 
   const report = scope.reports.at(-1)
   if (report) {
+    if (report.report.is_fallback) return `${where}: ${report.agentName.toUpperCase()} did not answer.`
     const percent = Math.round(report.report.alignment_score * 100)
     return `${where}: ${report.agentName.toUpperCase()} reported, ${percent} percent alignment.`
   }

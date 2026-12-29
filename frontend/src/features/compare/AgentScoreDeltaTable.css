@@ -27,6 +27,11 @@
   color: var(--danger-color);
 }
 
+.agent-score-delta-table__empty {
+  margin: 0;
+  color: var(--dim-color);
+}
+
 /* Half the gap between the columns of the summary above, so "Newer" is under "Newer". */
 @media (min-width: 48.0625rem) {
   .agent-score-delta-table :is(th, td):nth-child(n + 3) {
