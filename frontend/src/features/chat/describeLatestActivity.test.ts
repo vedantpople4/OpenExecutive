@@ -37,6 +37,15 @@ describe('describeLatestActivity', () => {
     expect(said).toMatch(/: [A-Z]+ did not answer\.$/)
   })
 
+  it.each([null, undefined, 85])('does not announce %s as a score', (score) => {
+    const timeline = buildMockTimeline('run-1', 'test prompt', [...AGENTS])
+    const at = timeline.findIndex((e) => e.type === 'agent_report_generated')
+    const event = timeline[at] as AgentReportGeneratedEvent
+    const unscored = { ...event, report_data: { ...event.report_data, alignment_score: score as null } }
+    const said = describeLatestActivity(projectEventsToCards([...timeline.slice(0, at), unscored]))
+    expect(said).toMatch(/: [A-Z]+ reported\.$/)
+  })
+
   it('announces the decision once the board converges, over any phase detail', () => {
     const cards = projectEventsToCards(buildMockTimeline('run-1', 'test prompt', [...AGENTS]))
     expect(describeLatestActivity(cards)).toBe('The board reached a decision.')

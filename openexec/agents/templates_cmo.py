@@ -14,7 +14,6 @@ class CMOTemplate(AgentTemplate):
     focus = "Who to win?"
     analyze_msg = "CMO Analyzing: Evaluating market positioning and GTM strategy..."
     fallback_title = "CMO Go-to-Market Strategy Report"
-    fallback_alignment = 0.7
     fallback_focus_areas = ["Marketing", "Customer Fit"]
     fallback_recommendations = [
         "Launch with a focused Minimum Viable Product (MVP) targeting the most receptive segment.",

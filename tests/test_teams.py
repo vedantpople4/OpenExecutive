@@ -94,7 +94,7 @@ class TestTeamMemberFallback:
                           side_effect=RuntimeError("LLM down")):
             report = member.analyze(state)
         assert report.is_fallback is True
-        assert report.alignment_score == 0.5
+        assert report.alignment_score is None
 
     def test_successful_analysis_not_fallback(self, stub_team_client):
         from openexec.agents.templates_teams import TeamMemberTemplate

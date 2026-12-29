@@ -3,6 +3,7 @@ These tests run the real engine and replace only the model."""
 
 import json
 
+import pytest
 from openexec.ai.ollama_provider import OllamaProvider
 from psycopg.types.json import Json
 
@@ -124,3 +125,20 @@ def test_decisions_that_are_already_saved(client):
     items = client.get("/decisions").json()["items"]
     assert {i["runId"]: i["agentAlignment"] for i in items} == {"run-1": {"cfo": 0.9}, "run-2": {"cfo": 0.5}}
     assert client.get("/dashboard").json()["agent_alignment"] == {"cfo": {"mean": 0.7, "samples": 2}}
+
+
+@pytest.mark.parametrize("reply", ['{"title": "Go"}', '{"title": "Go", "alignment_score": NaN}'])
+def test_an_answer_without_a_score_is_saved_without_a_score(client, monkeypatch, fresh_agents, reply):
+    monkeypatch.setattr(OllamaProvider, "complete", lambda self, prompt, **kwargs: reply)
+
+    detail, events = _run(client, ["ceo", "cfo"], teams=False)
+
+    assert detail["status"] == "completed"
+    assert detail["agent_reports"]["cfo"]["alignment_score"] is None
+    assert {e["report_data"]["alignment_score"] for e in events if e["type"] == "agent_report_generated"} == {None}
+    [item] = client.get("/decisions").json()["items"]
+    assert item["agentAlignment"] == {}
+    assert client.get("/dashboard").json()["agent_alignment"] == {}
+    pair = {"old": detail["runId"], "new": detail["runId"]}
+    scores = client.get("/compare", params=pair).json()["agent_scores"]
+    assert [(s["old"], s["new"], s["delta"], s["old_no_answer"]) for s in scores] == [(None, None, None, False)] * 2

@@ -14,7 +14,6 @@ class CFOTemplate(AgentTemplate):
     focus = "How much?"
     analyze_msg = "CFO Analyzing: Conducting financial modeling and ROI assessment..."
     fallback_title = "CFO Financial Viability Report"
-    fallback_alignment = 0.65
     fallback_focus_areas = ["Budget", "ROI"]
     fallback_recommendations = [
         "Establish a clear budget baseline derived from the Data Corpus.",

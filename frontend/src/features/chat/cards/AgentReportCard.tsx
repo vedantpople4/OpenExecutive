@@ -1,6 +1,7 @@
 import { RoleBadge } from '../../../components/RoleBadge'
 import { AlignmentScoreMeter } from '../../../components/AlignmentScoreMeter'
 import { CollapsibleSection } from '../../../components/CollapsibleSection'
+import { realScore } from '../../../lib/realScore'
 import type { AgentReportEntry } from '../chat.types'
 import { toTextList } from '../boardDecision'
 import './AgentReportCard.css'
@@ -47,7 +48,7 @@ export function AgentReportCard({ entry, headingLevel = 3 }: AgentReportCardProp
         {report.is_fallback ? (
           <span className="agent-report-card__fallback-badge">Placeholder: the model did not answer</span>
         ) : (
-          <AlignmentScoreMeter score={report.alignment_score} />
+          <AlignmentScoreMeter score={realScore(report)} />
         )}
       </div>
       <div className="agent-report-card__content">

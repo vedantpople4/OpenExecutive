@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
 from typing import Any, Optional
 
+from openexec.utils import parse_score
+
 
 _BOARD_DECISION_MARKERS = (
     "consensus_points", "dissent_points", "final_priority_actions", "dissenting_opinions",
@@ -26,7 +28,8 @@ class AgentReport:
     key_findings: list[str] = field(default_factory=list)
     recommendations: list[str] = field(default_factory=list)
     risks: list[str] = field(default_factory=list)
-    alignment_score: float = 0.5  # renamed from confidence_score for honesty
+    # From 0.0 to 1.0. None means that the agent gave no score. Do not invent one.
+    alignment_score: Optional[float] = None
     reasoning: dict[str, Any] = field(default_factory=dict)
 
     # Role-specific and deliberation fields
@@ -101,7 +104,7 @@ class AgentReport:
             key_findings=response.get("key_findings", []),
             recommendations=response.get("recommendations", []),
             risks=response.get("risks", []),
-            alignment_score=_number(response.get("alignment_score"), 0.5),
+            alignment_score=parse_score(response.get("alignment_score")),
             reasoning=reasoning,
             verdict=verdict_map.get(agent_name),
             contingencies=response.get("contingencies", []),

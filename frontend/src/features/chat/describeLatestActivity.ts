@@ -1,3 +1,4 @@
+import { realScore } from '../../lib/realScore'
 import { speakerName, STAGE_LABELS } from './stages'
 import type { TranscriptCard, PhaseCardData, RoundCardData } from './chat.types'
 
@@ -37,8 +38,9 @@ export function describeLatestActivity(cards: TranscriptCard[]): string | null {
   const report = scope.reports.at(-1)
   if (report) {
     if (report.report.is_fallback) return `${where}: ${report.agentName.toUpperCase()} did not answer.`
-    const percent = Math.round(report.report.alignment_score * 100)
-    return `${where}: ${report.agentName.toUpperCase()} reported, ${percent} percent alignment.`
+    const score = realScore(report.report)
+    const alignment = score === null ? '' : `, ${Math.round(score * 100)} percent alignment`
+    return `${where}: ${report.agentName.toUpperCase()} reported${alignment}.`
   }
 
   return `${where} started.`

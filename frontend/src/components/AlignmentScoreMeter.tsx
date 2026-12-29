@@ -2,12 +2,18 @@ import { motion } from 'motion/react'
 import './AlignmentScoreMeter.css'
 
 interface AlignmentScoreMeterProps {
-  score: number // 0.0-1.0
+  score: number | null // 0.0-1.0, or null when the agent gave no score
 }
 
 export function AlignmentScoreMeter({ score }: AlignmentScoreMeterProps) {
-  const clamped = Math.max(0, Math.min(1, score))
-  const percent = Math.round(clamped * 100)
+  if (score === null) {
+    return (
+      <span className="alignment-meter">
+        <span className="alignment-meter__name">Alignment</span>
+        <span className="alignment-meter__none">No score</span>
+      </span>
+    )
+  }
 
   return (
     <span className="alignment-meter">
@@ -21,11 +27,11 @@ export function AlignmentScoreMeter({ score }: AlignmentScoreMeterProps) {
           className="alignment-meter__fill"
           style={{ transformOrigin: 'left' }}
           initial={{ scaleX: 0 }}
-          animate={{ scaleX: clamped }}
+          animate={{ scaleX: score }}
           transition={{ duration: 0.45, ease: 'easeOut' }}
         />
       </span>
-      <span className="alignment-meter__label">{percent}%</span>
+      <span className="alignment-meter__label">{Math.round(score * 100)}%</span>
     </span>
   )
 }

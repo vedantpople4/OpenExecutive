@@ -44,7 +44,6 @@ class TeamMemberTemplate:
                 title=f"{self.agent_name.upper()} Analysis (Fallback)",
                 summary=f"Specialist analysis could not be generated for {self.agent_name}.",
                 round_number=0,
-                alignment_score=0.5,
                 reasoning={"failure_cause": failure_cause(e)},
                 is_fallback=True,
             )

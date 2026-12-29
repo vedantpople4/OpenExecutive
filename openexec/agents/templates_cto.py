@@ -14,7 +14,6 @@ class CTOTemplate(AgentTemplate):
     focus = "How to build it?"
     analyze_msg = "CTO Analyzing: Assessing architectural feasibility and scalability..."
     fallback_title = "CTO Technical Feasibility Report"
-    fallback_alignment = 0.8
     fallback_focus_areas = ["Architecture", "Scalability"]
     fallback_recommendations = [
         "Implement a microservices architecture to decouple scaling bottlenecks.",

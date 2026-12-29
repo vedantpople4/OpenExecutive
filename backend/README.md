@@ -107,7 +107,7 @@ marked `status="error"` with an `error_message`.
 
 ## Notes
 
-- A full deliberation is 5–26 sequential blocking LLM calls (~5–10 min), so it
+- A full deliberation is 11 to 30 sequential blocking LLM calls (~5–10 min), so it
   runs as a background task, and runs are serialized process-wide by a lock.
 - Result fields live in the `data` jsonb column and are flattened back to the
   top level on read, so repository callers see one flat dict. Promoting a
