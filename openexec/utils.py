@@ -87,21 +87,35 @@ def sanitize_prompt(prompt: str, max_length: int = 10000) -> str:
     return prompt
 
 
+def parse_score(value: Any) -> Optional[float]:
+    """The alignment score in a model reply, or None if `value` is not a score.
+
+    The prompt asks for 0.0 to 1.0. Do not change 85 to 0.85: that is a guess.
+    """
+    if isinstance(value, bool):
+        return None
+    try:
+        score = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return score if 0 <= score <= 1 else None  # Also None for NaN.
+
+
 def real_score(report: dict[str, Any]) -> Optional[float]:
     """The alignment score that the executive gave, or None.
 
-    Use this for each reader of a saved report. A placeholder report has a number
-    in `alignment_score`, but the engine invented that number. A report from before
-    the `is_fallback` key counts as an answer.
+    Use this for each reader of a saved report. In an old decision, a placeholder
+    report has a number that the engine invented. A report from before the
+    `is_fallback` key counts as an answer.
     """
-    return None if report.get("is_fallback") else report.get("alignment_score")
+    return None if report.get("is_fallback") else parse_score(report.get("alignment_score"))
 
 
 def score_text(report: dict[str, Any]) -> str:
     """The score for a text view. "n/a" means that the report has no score."""
     if report.get("is_fallback"):
         return "no answer"
-    score = report.get("alignment_score")
+    score = real_score(report)
     return "n/a" if score is None else f"{score:.2f}"
 
 

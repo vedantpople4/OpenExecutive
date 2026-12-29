@@ -45,7 +45,6 @@ class AgentTemplate:
     focus = ""
     analyze_msg = ""
     fallback_title = ""
-    fallback_alignment = 0.5
     fallback_focus_areas: list[str] = []
     fallback_recommendations: list[str] = []
     fallback_risks: list[str] = []
@@ -81,7 +80,6 @@ class AgentTemplate:
             key_findings=self._fallback_findings(state),
             recommendations=list(self.fallback_recommendations),
             risks=list(self.fallback_risks),
-            alignment_score=self.fallback_alignment,
             reasoning={
                 "data_used": list(state.data_corpus.keys()),
                 "focus_areas": self.fallback_focus_areas,

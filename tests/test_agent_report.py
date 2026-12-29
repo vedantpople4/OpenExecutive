@@ -87,7 +87,7 @@ class TestAgentReportFromLLMResponse:
         assert report.key_findings == []
         assert report.recommendations == []
         assert report.risks == []
-        assert report.alignment_score == 0.5  # default
+        assert report.alignment_score is None  # default
         assert report.contingencies == []
 
     def test_alignment_score_is_float(self):
@@ -207,7 +207,7 @@ class TestAgentReportDataclassIntegrity:
     def test_can_construct_minimal_report(self):
         report = AgentReport(title="Test", summary="Summary")
         assert report.title == "Test"
-        assert report.alignment_score == 0.5  # default
+        assert report.alignment_score is None  # default
 
     def test_all_deliberation_fields_present(self):
         """Ensure all deliberation fields are on the dataclass definition."""
@@ -246,7 +246,7 @@ def test_a_word_in_a_number_field_does_not_discard_the_report():
     report = AgentReport.from_llm_response(
         "cfo", {"summary": "Keep me", "alignment_score": "very high", "round_number": None})
 
-    assert (report.summary, report.alignment_score, report.round_number) == ("Keep me", 0.5, 0)
+    assert (report.summary, report.alignment_score, report.round_number) == ("Keep me", None, 0)
 
 
 @pytest.mark.parametrize("value, score", [

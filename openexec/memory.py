@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Dict, Any, List, Optional
 from datetime import datetime
 
-from openexec.utils import _id_from_name, store_lock, write_json
+from openexec.utils import _id_from_name, real_score, store_lock, write_json
 
 
 class MemorySystem:
@@ -73,7 +73,7 @@ class MemorySystem:
                 continue  # Placeholder text: `discuss` must not give it to the model as a fact
             conversation_data["agent_summaries"][agent_name] = {
                 "title": report.get('title', ''),
-                "alignment_score": report.get('alignment_score', 0),
+                "alignment_score": real_score(report),
                 "key_findings": report.get('key_findings', []),
                 "recommendations": report.get('recommendations', [])
             }

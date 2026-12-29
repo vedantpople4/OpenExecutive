@@ -12,7 +12,6 @@ class _Dummy(AgentTemplate):
     name = "ceo"
     role = "Chief Executive Officer"
     fallback_title = "Dummy Report"
-    fallback_alignment = 0.5
     fallback_focus_areas = ["Vision"]
     fallback_recommendations = ["placeholder rec"]
     fallback_risks = ["placeholder risk"]
@@ -53,7 +52,7 @@ class TestFallbackReporting:
                           side_effect=RuntimeError("LLM down")):
             report = agent.analyze(_state())
         assert report.is_fallback is True
-        assert report.alignment_score == 0.5
+        assert report.alignment_score is None
 
     def test_successful_analysis_not_fallback(self):
         agent = _agent_with_stub_client()
