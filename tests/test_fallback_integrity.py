@@ -168,3 +168,28 @@ class TestPlaceholderScores:
         assert "**CEO:** no answer" in summary and "**CFO:** 90%" in summary
         for text in (report, page, summary):
             assert "0.75" not in text and "75%" not in text and "Moderate confidence" not in text
+
+    def test_an_answer_without_a_score(self, tmp_path):
+        from openexec.compare import describe_decision, diff_decisions
+        from openexec.decision_tracker import DecisionTracker
+        from openexec.main import write_report
+        from openexec.memory import MemorySystem
+        from openexec.register import build_register
+        from openexec.report_html import render_html_report
+        from openexec.summary import generate_executive_summary
+
+        record = _record({"cfo": {**self.CFO, "alignment_score": None}})
+        results = record["results"]
+        write_report(results, str(tmp_path / "report.md"))
+        assert "**Alignment Score:** n/a\n" in (tmp_path / "report.md").read_text()
+        assert "Alignment Score: n/a" in render_html_report(results)
+        assert "**CFO:** n/a" in generate_executive_summary(results)
+        assert "Alignment: CFO:n/a" in describe_decision(record)
+        [delta] = diff_decisions(record, _record({"cfo": self.CFO}))["agent_scores"]
+        assert (delta["old"], delta["new"], delta["delta"], delta["old_no_answer"]) == (None, 0.9, None, False)
+        DecisionTracker(log_dir=str(tmp_path)).log_decision("P", results, [])
+        assert build_register(str(tmp_path))["agent_alignment"] == {}
+        memory = MemorySystem(memory_dir=str(tmp_path / "memory"))
+        memory.store_conversation("P", {"agent_reports": {"cfo": {"title": "T"}}})
+        [saved] = (tmp_path / "memory" / "conversations").glob("*.json")
+        assert json.loads(saved.read_text())["agent_summaries"]["cfo"]["alignment_score"] is None

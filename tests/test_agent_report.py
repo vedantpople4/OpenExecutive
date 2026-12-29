@@ -1,5 +1,7 @@
 """Tests for openexec/agents/interface.py — AgentReport."""
 
+import pytest
+
 from openexec.agents.interface import AgentReport
 
 
@@ -245,3 +247,16 @@ def test_a_word_in_a_number_field_does_not_discard_the_report():
         "cfo", {"summary": "Keep me", "alignment_score": "very high", "round_number": None})
 
     assert (report.summary, report.alignment_score, report.round_number) == ("Keep me", 0.5, 0)
+
+
+@pytest.mark.parametrize("value, score", [
+    (0, 0.0), (0.0, 0.0), (0.8, 0.8), (1, 1.0), ("0.8", 0.8),
+    # The prompt asks for 0.0 to 1.0. A guess about another value would be an invented score.
+    (None, None), ("high", None), ("85%", None), (85, None), (1.01, None), (-0.2, None), ([0.9], None),
+    (True, None), (False, None), (float("nan"), None), ("nan", None), (float("inf"), None),
+])
+def test_the_score_is_the_value_that_the_model_gave_or_none(value, score):
+    from openexec.utils import real_score
+
+    assert AgentReport.from_llm_response("cfo", {"alignment_score": value}).alignment_score == score
+    assert real_score({"alignment_score": value}) == score
