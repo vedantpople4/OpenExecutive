@@ -476,6 +476,10 @@ class TestRun:
         monkeypatch.setattr(cli.registry, "_agents", {})
         earlier = cli.memory_system.store_conversation(PROMPT, results(summary="Good verdict"))
         (sandbox / "r.md").write_text("Good report")
+        # A different run, which can still be in progress, wrote this file.
+        events = sandbox / "memory" / "events"
+        events.mkdir()
+        (events / "other.json").write_text(PROMPT)
 
         out = invoke(*command, code=1)
 
@@ -485,6 +489,21 @@ class TestRun:
         assert cli.memory_system.get_conversation(earlier)["executive_summary"] == "Good verdict"
         assert not list((sandbox / "decisions").iterdir())
         assert not list(sandbox.glob("quick_*")) and not list(sandbox.glob("batch_*"))
+        assert [path.name for path in events.iterdir()] == ["other.json"]
+
+    @pytest.mark.parametrize("error, code", [(KeyboardInterrupt(), 130), (ValueError("broken"), 1)])
+    def test_a_run_that_stops_early_leaves_no_question(self, sandbox, monkeypatch, error, code):
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+
+        def stop(self):
+            assert any(PROMPT in path.read_text() for path in (sandbox / "memory" / "events").iterdir())
+            raise error
+
+        monkeypatch.setattr(cli.Orchestrator, "run_analysis", stop)
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", lambda self, **kwargs: {"title": "Real"})
+        invoke("run", PROMPT, code=code)
+        assert not list((sandbox / "memory" / "events").iterdir())
 
     def test_some_placeholders_give_a_marked_report(self, sandbox, monkeypatch):
         (sandbox / "settings.json").write_text("{}")

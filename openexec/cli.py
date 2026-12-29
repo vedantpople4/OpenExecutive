@@ -691,16 +691,22 @@ def _run_simulation(
     from openexec.event_store import EventStore
     orchestrator = Orchestrator(registry, verbose=verbose)
     orchestrator.teams_enabled = teams
-    orchestrator.set_event_store(EventStore(storage_path="memory/events/"))
-    orchestrator.initialize(state)
+    # Priority 3: Store conversation. The event files are in the memory folder and hold the question too.
+    store_in_memory = (memory_enabled and not no_feedback
+                       and cfg.get("feedback", {}).get("store_automatically", True))
+    events = EventStore(storage_path="memory/events/")
+    if store_in_memory:
+        orchestrator.set_event_store(events)
 
     try:
-        final_results = orchestrator.run()
+        try:
+            orchestrator.initialize(state)
+            final_results = orchestrator.run()
+        except BaseException:  # Ctrl+C too: a run without a result must not leave the question.
+            events.discard()
+            raise
 
-        # Priority 3: Store conversation
-        memory_storage = cfg.get("memory", {}).get("enabled", True) and not no_memory
-        feedback_enabled = cfg.get("feedback", {}).get("store_automatically", True) and not no_feedback
-        if memory_storage and feedback_enabled:
+        if store_in_memory:
             memory_system.store_conversation(prompt, final_results)
             console.print("-> Stored in memory")
 

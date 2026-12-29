@@ -70,3 +70,12 @@ class TestEventStore:
         store.append(_event())
         data = json.loads((tmp_path / "evt-1.json").read_text())
         assert data["event_type"] == EventType.AGENT_REPORT_GENERATED.value
+
+    def test_discard_deletes_only_the_files_of_this_run(self, tmp_path):
+        this_run, other_run = EventStore(str(tmp_path)), EventStore(str(tmp_path))
+        for store in (this_run, other_run):
+            for _ in range(2):
+                store.append(AgentReportGenerated(event_id=""))
+        this_run.discard()
+        this_run.discard()  # A second call must not fail.
+        assert {p.stem for p in tmp_path.iterdir()} == {e.event_id for e in other_run.events}

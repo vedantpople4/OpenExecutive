@@ -54,6 +54,7 @@ htmlcov/*
 .claude/*
 !.claude/settings.json
 memory/*
+feedback/*.lock
 knowledge_base/
 
 # Installed skill packages (npx skills add)
