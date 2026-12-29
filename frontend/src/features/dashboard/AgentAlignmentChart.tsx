@@ -28,7 +28,7 @@ export function AgentAlignmentChart({ alignment }: AgentAlignmentChartProps) {
             />
           </div>
           <span className="agent-alignment-chart__value">{Math.round(stat.mean * 100)}%</span>
-          <span className="agent-alignment-chart__samples">{stat.samples} samples</span>
+          <span className="agent-alignment-chart__samples">{stat.samples} {stat.samples === 1 ? 'sample' : 'samples'}</span>
         </div>
       ))}
     </div>
