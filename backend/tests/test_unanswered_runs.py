@@ -10,9 +10,9 @@ from app.db import connection
 from tests.conftest import TEST_USER_ID
 
 
-def _run(client, agents):
+def _run(client, agents, teams=True):
     run_id = client.post(
-        "/decisions", json={"prompt": "Should we expand?", "agents": agents, "teamModeEnabled": True}
+        "/decisions", json={"prompt": "Should we expand?", "agents": agents, "teamModeEnabled": teams}
     ).json()["runId"]
     stream = client.get(f"/decisions/{run_id}/events").text
     events = [json.loads(line[len("data: "):]) for line in stream.splitlines() if line]
@@ -77,24 +77,24 @@ def test_a_stopped_run_stays_stopped_when_the_model_does_not_answer(client, monk
 
 
 def test_a_placeholder_score_is_not_shown_as_a_score(client, monkeypatch, fresh_agents):
-    """The model fails for the CEO in the first run. The CFO gives 0.9."""
-    calls = []
+    """The model never answers the CEO in the first run. The CFO gives 0.9."""
+    silent = ["You are the Chief Executive Officer"]
 
-    def answer(self, prompt, **kwargs):
-        calls.append(prompt)
-        if len(calls) == 1:
+    def answer(self, prompt, system_prompt="", **kwargs):
+        if any(role in system_prompt for role in silent):
             raise RuntimeError("provider text")
         return json.dumps({"title": "Go", "alignment_score": 0.9})
 
     monkeypatch.setattr(OllamaProvider, "complete", answer)
 
-    mixed, _ = _run(client, ["ceo", "cfo"])
+    mixed, _ = _run(client, ["ceo", "cfo"], teams=False)
     assert mixed["agent_reports"]["ceo"]["is_fallback"] is True
     [item] = client.get("/decisions").json()["items"]
     assert item["agentAlignment"] == {"cfo": 0.9}
     assert client.get("/dashboard").json()["agent_alignment"] == {"cfo": {"mean": 0.9, "samples": 1}}
 
-    complete, _ = _run(client, ["ceo", "cfo"])
+    silent.clear()
+    complete, _ = _run(client, ["ceo", "cfo"], teams=False)
     pair = {"old": mixed["runId"], "new": complete["runId"]}
     assert client.get("/compare", params=pair).json()["agent_scores"] == [
         {"agent": "ceo", "old": None, "new": 0.9, "delta": None, "old_no_answer": True, "new_no_answer": False},

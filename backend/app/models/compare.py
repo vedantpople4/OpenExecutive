@@ -9,6 +9,9 @@ class AgentScoreDelta(BaseModel):
     old: float | None
     new: float | None
     delta: float | None
+    # True when the score is null because the model did not answer.
+    old_no_answer: bool
+    new_no_answer: bool
 
 
 class CompareResult(BaseModel):

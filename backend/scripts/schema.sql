@@ -28,7 +28,7 @@ create table if not exists decisions (
     team_mode_enabled boolean     not null default false,
     requested_agents  jsonb       not null default '[]'::jsonb,
     -- agent_reports, deliberation_rounds, board_decision, action_items,
-    -- top_risks, agent_alignment, executive_summary, ... Everything the API
+    -- top_risks, executive_summary, ... Everything the API
     -- returns but never queries by.
     data              jsonb       not null default '{}'::jsonb
 );

@@ -69,7 +69,7 @@ def test_complete_decision_populates_result_fields(client):
     assert item["executive_summary"] == "Yes, proceed."
     assert item["action_item_count"] == 1
     assert item["top_risks"] == ["Risk A", "Risk B", "Risk C"]
-    assert item["agent_alignment"] == {"ceo": 0.7}
+    assert repo.to_summary(item, False)["agentAlignment"] == {"ceo": 0.7}
     assert item["agent_reports"]["ceo"]["alignment_score"] == 0.7
     # Round keys stringified for DynamoDB (see app/db.py) -- a live run
     # failed on exactly this before to_dynamodb_safe handled map keys.
@@ -217,7 +217,7 @@ def test_run_deliberation_completes_decision_on_success(client, monkeypatch):
     item = repo.get_decision(run_id)
     assert item["status"] == "completed"
     assert item["action_item_count"] == 1
-    assert item["agent_alignment"] == {"ceo": 0.7}
+    assert repo.to_summary(item, False)["agentAlignment"] == {"ceo": 0.7}
 
 
 def test_run_deliberation_fails_decision_on_exception(client, monkeypatch):

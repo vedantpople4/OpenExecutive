@@ -7,6 +7,8 @@ from __future__ import annotations
 from collections import Counter
 from typing import Any
 
+from openexec.utils import real_score
+
 
 def _norm(text: str) -> str:
     return " ".join(text.split()).lower()
@@ -38,7 +40,7 @@ def _agent_alignment(items: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
     per_agent: dict[str, list[float]] = {}
     for item in items:
         for agent, report in item.get("agent_reports", {}).items():
-            score = report.get("alignment_score")
+            score = real_score(report)
             if score is not None:
                 per_agent.setdefault(agent, []).append(float(score))
 
