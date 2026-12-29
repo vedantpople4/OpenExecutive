@@ -467,10 +467,12 @@ class DeliberationOrchestrator:
     def _check_convergence(self, round_num: int) -> bool:
         """Check if the deliberation has converged.
 
-        Convergence is reached if:
-        1. Round is >= min_convergence_round (2 for two-agent sims, 3 otherwise).
-        2. The CEO explicitly signals convergence in their latest report.
-        3. Alignment scores are consistently high (> 0.8) and conflicts are empty.
+        "Converged" means that at least one executive gave a score in this round, each
+        score is 0.8 or more, and no report names a conflict. An executive who gave no
+        score is not for or against. A round without a score proves nothing.
+
+        The round must be 2 or later (one executive and the CEO), or 3 or later. The
+        CEO can also signal convergence in a board decision.
         """
         active = getattr(self.state, 'active_agents', None) or []
         min_round = 2 if len([a for a in active if a != "ceo"]) <= 1 else 3
@@ -493,7 +495,8 @@ class DeliberationOrchestrator:
         if not reports:
             return False
 
-        all_aligned = all(r.alignment_score >= 0.8 for r in reports)
+        scores = [r.alignment_score for r in reports if r.alignment_score is not None]
+        all_aligned = bool(scores) and min(scores) >= 0.8
         no_conflicts = all(not r.conflicts for r in reports)
 
         return all_aligned and no_conflicts
@@ -515,7 +518,6 @@ class DeliberationOrchestrator:
             title=f"{agent_name.upper()} Deliberation — Round {round_num}",
             summary=summaries.get(round_num, ""),
             round_number=round_num,
-            alignment_score=0.5,
             is_fallback=True,
         )
 

@@ -204,7 +204,7 @@ class TestHardcodedFallback:
         report = orch._hardcoded_deliberation_report("cfo", round_num)
         assert expected_summary_fragment in report.summary
         assert report.round_number == round_num
-        assert report.alignment_score == 0.5
+        assert report.alignment_score is None
 
     def test_fallback_title(self):
         orch = DeliberationOrchestrator(_make_state(), Mock())

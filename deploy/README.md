@@ -256,7 +256,7 @@ instead, so if you see this, check that variable is still set.
 Then open `https://<your-domain>/`. You should land on the sign-in page. Sign
 in, submit a decision, and sign out from the bottom of the sidebar. If
 submitting returns 403, `OPENEXEC_CORS_ORIGINS` does not match the address
-bar exactly. A full deliberation is 5–26 sequential LLM calls, roughly 5–10
+bar exactly. A full deliberation is 11 to 30 sequential LLM calls, roughly 5–10
 minutes.
 
 ---

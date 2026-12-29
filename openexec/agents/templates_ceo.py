@@ -14,7 +14,6 @@ class CEOTemplate(AgentTemplate):
     focus = "Why?"
     analyze_msg = "CEO Analyzing: Defining the overarching strategic direction..."
     fallback_title = "CEO Strategic Vision Report"
-    fallback_alignment = 0.75
     fallback_focus_areas = ["Vision", "Alignment"]
     fallback_recommendations = [
         "Prioritize alignment between the financial constraints (CFO) and the technological feasibility (CTO).",

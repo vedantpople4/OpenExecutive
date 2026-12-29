@@ -11,7 +11,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class RunLimits:
-    """Caps on starting deliberations. Each run is 5-26 paid model calls."""
+    """Caps on starting deliberations. Each run is 3 to 30 paid model calls."""
 
     active_per_user: int
     daily_per_user: int

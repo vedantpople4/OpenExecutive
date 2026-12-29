@@ -16,9 +16,10 @@ def estimate_llm_calls(active_agents: Iterable[str], teams: bool) -> Tuple[int, 
     will make if each call gives a usable reply. Retries add more calls. If the
     model answers no executive, the run stops after phase 2 and makes fewer calls.
 
-    Deliberation length is inherently a range, not a fixed number -- it can
-    converge as early as round 2 or 3, or always run through round 5 (round 5
-    is a hard stop; round 6+ is unreachable regardless of max_rounds=10).
+    The minimum is for a board that converges at the first round where the engine
+    can see it: after round 2 for one executive and the CEO, or after round 3. A
+    conflict that names only some executives can make a round smaller. Round 5 is
+    the last round.
     """
     agents = {a.lower() for a in active_agents}
     non_ceo = [a for a in agents if a != "ceo"]
@@ -47,21 +48,18 @@ def estimate_llm_calls(active_agents: Iterable[str], teams: bool) -> Tuple[int, 
 
     min_convergence_round = 2 if len(non_ceo) <= 1 else 3
 
-    max_deliberation = round_counts.get(1, 0)
+    # The CEO speaks in round 1 and gives the board decision in round 5.
+    min_deliberation = max_deliberation = round_counts.get(1, 0) + round_counts.get(5, 0)
+    converged = False
     for round_num in (2, 3, 4):
         count = round_counts.get(round_num, 0)
-        max_deliberation += count
-        if count > 0:
-            max_deliberation += 1  # Scribe
-    max_deliberation += round_counts.get(5, 0)  # CEO synthesis
-
-    min_deliberation = round_counts.get(1, 0)
-    for round_num in range(2, min_convergence_round):
-        count = round_counts.get(round_num, 0)
-        min_deliberation += count
-        if count > 0:
-            min_deliberation += 1  # Scribe
-    min_deliberation += round_counts.get(5, 0)  # convergence-exit synthesis
+        if count == 0:
+            continue
+        max_deliberation += count + 1  # Scribe
+        if not converged:
+            min_deliberation += count + 1
+        # The engine reads the scores of a round after that round.
+        converged = converged or round_num >= min_convergence_round
 
     base = phase1 + phase2 + phase2_5
     return base + min_deliberation, base + max_deliberation
