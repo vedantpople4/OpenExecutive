@@ -48,11 +48,17 @@ describe('AgentReportCard', () => {
   })
 
   it.each([
-    [1.4, '100%'],
-    [-0.2, '0%'],
-  ])('clamps an alignment score of %s to %s', (score, shown) => {
-    render(<AgentReportCard entry={{ agentName: 'cfo', report: report({ alignment_score: score }) }} />)
-    expect(screen.getByText(shown)).toBeInTheDocument()
+    [0, '0%'],
+    [1, '100%'],
+    [null, 'No score'],
+    // An old decision can have a missing score, a percent or a value that is out of range.
+    [undefined, 'No score'],
+    [85, 'No score'],
+    [-0.2, 'No score'],
+  ])('shows an alignment score of %s as %s', (score, shown) => {
+    const saved = { ...report(), alignment_score: score } as AgentReport
+    const { container } = render(<AgentReportCard entry={{ agentName: 'cfo', report: saved }} />)
+    expect(container.querySelector('.alignment-meter')).toHaveTextContent(`Alignment${shown}`)
   })
 
   it('renders a round report whose empty lists the backend left out', () => {
