@@ -113,6 +113,22 @@ marked `status="error"` with an `error_message`.
   top level on read, so repository callers see one flat dict. Promoting a
   field to a real column means teaching `_row_to_item` about it.
 
+### Continuing a decision
+
+A run with a `parentRunId` tells the board about that decision: the question,
+the decision, the main reasons and the main disagreements. The limit is 2,000
+characters of parent text (`app/services/parent_context.py`). Every phase gets
+this text, except the Scribe, which only makes summaries of the round reports.
+
+Only the direct parent is used, and only if it belongs to the same user. The
+worker reads it when the run starts, not when the user submits the question:
+
+| Parent | What happens |
+|---|---|
+| Failed, stopped or still running | The board gets the question, the reports that exist, and "The board did not make a decision." |
+| Deleted before the submit | `404`, and no run starts |
+| Deleted while the run waits in the queue | The run starts without an earlier decision |
+
 ### Stopping a run
 
 `POST /decisions/{id}/stop` is **cooperative, not immediate**. The engine makes

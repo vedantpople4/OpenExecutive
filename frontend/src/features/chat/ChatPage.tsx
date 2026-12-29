@@ -34,10 +34,14 @@ export function ChatPage() {
   // A submit that never reaches the server produces no run and therefore no events, so no
   // projector can ever surface it. Without this the prompt bubble just hangs there forever
   // with no indication anything went wrong.
-  const [submitError, setSubmitError] = useState<string | null>(null)
-  // The parent this run was branched from, if any — set at submit time (see handleContinue),
-  // distinct from `continuingFrom` below which is the *next* submission's pending parent.
-  const [liveRunParentId, setLiveRunParentId] = useState<string | null>(null)
+  const [lastSubmitError, setSubmitError] = useState<{
+    message: string
+    parentRunId?: string
+    onRunId?: string
+  } | null>(null)
+  // Only on the page where the submit failed: on another run's page, "Try again" is about that run.
+  const submitError = lastSubmitError?.onRunId === routeRunId ? lastSubmitError : null
+  // The *next* submission's pending parent. The live run keeps its own in activeRun.
   const [continuingFrom, setContinuingFrom] = useState<{ runId: string; prompt: string } | null>(null)
 
   const selectedAgents = useRunStore((s) => s.selectedAgents)
@@ -61,13 +65,14 @@ export function ChatPage() {
   // A run that is still going is not a past one: after a refresh, or when opened from history,
   // rejoin its stream. The server replays everything so far, then carries on live.
   const rejoinPrompt = decisionDetail?.status === 'running' ? decisionDetail.prompt : null
+  const rejoinParentId = decisionDetail?.parentRunId
   useEffect(() => {
     if (isReplayingPastRun && routeRunId && rejoinPrompt !== null) {
-      startRun(routeRunId, new AbortController(), rejoinPrompt)
+      startRun(routeRunId, new AbortController(), rejoinPrompt, rejoinParentId)
     }
-  }, [isReplayingPastRun, routeRunId, rejoinPrompt, startRun])
+  }, [isReplayingPastRun, routeRunId, rejoinPrompt, rejoinParentId, startRun])
 
-  // pendingPrompt/liveRunParentId/continuingFrom are sticky across the submit -> startRun ->
+  // pendingPrompt/continuingFrom are sticky across the submit -> startRun ->
   // navigate sequence so nothing flashes away mid-transition (see plan Section 9). They only
   // clear on an explicit reset (Sidebar's "New Decision", which bumps resetSignal), not on the
   // ordinary null->run transition — so this compares resetSignal during render (React's
@@ -79,7 +84,6 @@ export function ChatPage() {
     // updated, per https://react.dev/reference/react/useState#storing-information-from-previous-renders
     setSeenResetSignal(resetSignal)
     setPendingPrompt(null)
-    setLiveRunParentId(null)
     setContinuingFrom(null)
     setSubmitError(null)
   }
@@ -103,7 +107,7 @@ export function ChatPage() {
   // reuse means the retry button already works here.
   const cardsWithSubmitError: TranscriptCard[] = useMemo(() => {
     if (!submitError) return cards
-    const card: ErrorCardData = { kind: 'error', id: 'submit-error', message: submitError }
+    const card: ErrorCardData = { kind: 'error', id: 'submit-error', message: submitError.message }
     return [...cards, card]
   }, [cards, submitError])
 
@@ -115,23 +119,20 @@ export function ChatPage() {
   const isErrorReplay = isReplayingPastRun && isDecisionError
   const isStreaming =
     isViewingActiveRun && (activeRun.status === 'connecting' || activeRun.status === 'streaming')
-  // Only show a parent breadcrumb when actually viewing a run that has one — not whenever
-  // liveRunParentId happens to be non-null from a previous submission in this session (e.g.
-  // after navigating back to a fresh "/" without starting a new run).
+  // Only show a parent breadcrumb when actually viewing a run that has one.
   const currentParentRunId = isReplayingPastRun
     ? decisionDetail?.parentRunId
     : isViewingActiveRun
-      ? liveRunParentId
+      ? activeRun.parentRunId
       : null
   const boardDecisionCard = cards.find(
     (c): c is BoardDecisionCardData => c.kind === 'board_decision',
   )
 
-  async function handleSubmit(prompt: string) {
+  async function handleSubmit(prompt: string, parentRunId: string | undefined) {
     setPendingPrompt(prompt)
     setSubmitError(null)
     setIsSubmitting(true)
-    const parentRunId = continuingFrom?.runId
     try {
       const { runId } = await submitPrompt({
         prompt,
@@ -140,8 +141,7 @@ export function ChatPage() {
         parentRunId,
       })
       const controller = new AbortController()
-      startRun(runId, controller)
-      setLiveRunParentId(parentRunId ?? null)
+      startRun(runId, controller, undefined, parentRunId)
       setContinuingFrom(null)
       navigate(`/chat/${runId}`)
       // The history list and the dashboard count each run from its start.
@@ -151,11 +151,14 @@ export function ChatPage() {
       expireRejectedSession(err)
       // continuingFrom is deliberately left alone: the branch the user set up is still what
       // they want, and clearing it would silently downgrade the retry to an unparented run.
-      setSubmitError(
-        err instanceof Error && err.message
-          ? `Couldn't start this deliberation: ${err.message}`
-          : "Couldn't start this deliberation. Check your connection and try again.",
-      )
+      setSubmitError({
+        message:
+          err instanceof Error && err.message
+            ? `Couldn't start this deliberation: ${err.message}`
+            : "Couldn't start this deliberation. Check your connection and try again.",
+        parentRunId,
+        onRunId: routeRunId,
+      })
     } finally {
       setIsSubmitting(false)
     }
@@ -168,12 +171,15 @@ export function ChatPage() {
     if (activeRun) void stopDecision(activeRun.runId).catch(() => {})
   }
 
-  // Re-asks the same question as a brand new run. Deliberately not a branch: parentRunId
-  // stays unset because a retry is the same question asked again, not a decision built on
-  // top of a previous one. displayPrompt already resolves to the right string for both
-  // sources -- the live run's pendingPrompt, or a replayed run's persisted prompt.
+  // Re-asks the same question as a brand new run. Deliberately not a branch of the failed run,
+  // because a retry is the same question asked again. A follow-up keeps its own parent: without
+  // it, the board would not know the earlier decision. displayPrompt already resolves to the
+  // right string for both sources -- the live run's pendingPrompt, or a replayed run's
+  // persisted prompt.
   function handleRetry() {
-    if (displayPrompt) void handleSubmit(displayPrompt)
+    if (!displayPrompt) return
+    const parentRunId = submitError ? submitError.parentRunId : currentParentRunId
+    void handleSubmit(displayPrompt, parentRunId ?? undefined)
   }
 
   function handleContinueDecision(sourceRunId: string, sourcePrompt: string) {
@@ -189,6 +195,7 @@ export function ChatPage() {
 
   function handleCancelContinue() {
     setContinuingFrom(null)
+    setSubmitError((error) => error && { ...error, parentRunId: undefined })
   }
 
   return (
@@ -210,7 +217,7 @@ export function ChatPage() {
         continuingFromPrompt={continuingFrom?.prompt}
         tab={tab}
         boardDecisionCard={boardDecisionCard}
-        onSubmit={handleSubmit}
+        onSubmit={(prompt) => handleSubmit(prompt, continuingFrom?.runId)}
         onStop={handleStop}
         onNewDecision={handleNewDecision}
         onContinueDecision={handleContinueDecision}

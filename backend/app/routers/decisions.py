@@ -31,7 +31,13 @@ def submit_decision(
         request.parent_run_id is not None
         and repo.get_owned_decision(request.parent_run_id, user_id) is None
     ):
-        raise HTTPException(status_code=404, detail=f"parentRunId not found: {request.parent_run_id}")
+        raise HTTPException(
+            status_code=404,
+            detail=(
+                "The earlier decision no longer exists. "
+                "Ask your question again as a new decision."
+            ),
+        )
 
     limits = get_settings().run_limits
     if len(orchestration.held_run_ids()) >= limits.max_queued:

@@ -8,6 +8,8 @@ export interface ActiveRun {
   status: RunStatus
   /** Set when rejoining a run this page did not submit, e.g. after a refresh. */
   prompt?: string
+  /** The decision that this run continues. */
+  parentRunId?: string | null
   events: DeliberationEvent[]
   abortController: AbortController
 }
@@ -25,7 +27,7 @@ interface RunStoreState {
   setSelectedAgents: (agents: CXOName[]) => void
   toggleAgent: (agent: CXOName) => void
   toggleTeamMode: () => void
-  startRun: (runId: string, abortController: AbortController, prompt?: string) => void
+  startRun: (runId: string, abortController: AbortController, prompt?: string, parentRunId?: string | null) => void
   setLiveOutput: (output: AgentOutputMessage) => void
   appendEvent: (event: DeliberationEvent) => void
   setRunStatus: (status: RunStatus) => void
@@ -52,9 +54,9 @@ export const useRunStore = create<RunStoreState>((set) => ({
 
   toggleTeamMode: () => set((state) => ({ teamModeEnabled: !state.teamModeEnabled })),
 
-  startRun: (runId, abortController, prompt) =>
+  startRun: (runId, abortController, prompt, parentRunId) =>
     set({
-      activeRun: { runId, status: 'connecting', prompt, events: [], abortController },
+      activeRun: { runId, status: 'connecting', prompt, parentRunId, events: [], abortController },
       liveOutput: null,
     }),
 

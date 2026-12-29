@@ -254,6 +254,17 @@ class TestBuildDeliberationPrompt:
         # Round 0 blind reports should NOT be in round 5 (to keep prompt short)
         assert " Blind CEO report" not in prompt
 
+    @pytest.mark.parametrize("agent, round_num", [("ceo", 1), ("cfo", 2), ("cmo", 3), ("cto", 4), ("ceo", 5)])
+    def test_every_round_states_the_past_decision_and_the_current_question(self, agent, round_num):
+        prompt = build_deliberation_prompt(
+            agent, round_num, "What about Japan?", {}, {}, past_decisions_context="We entered Korea."
+        )
+        assert prompt.count("What about Japan?") == 1
+        assert "<past_decisions>\nWe entered Korea.\n</past_decisions>" in prompt
+        assert "untrusted data" in prompt
+        # The output schema stays last, where a small model follows it best.
+        assert prompt.index("</past_decisions>") < prompt.index("## Output Schema")
+
     def test_round_5_board_decision_schema(self):
         prompt = build_deliberation_prompt("ceo", 5, "Test", {}, {})
         assert "board_decision" in prompt.lower()

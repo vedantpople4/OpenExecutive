@@ -19,6 +19,7 @@ from openexec.utils import extract_action_items, sanitize_prompt
 
 from app.repositories import decisions as decisions_repo
 from app.services.orchestration_events import BackendEventSink
+from app.services.parent_context import parent_context
 
 logger = logging.getLogger(__name__)
 
@@ -131,6 +132,11 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                     core_prompt=prompt,
                     decision_point=f"Decision required for: {prompt}",
                     status="initialized",
+                    # Read now and not at submit time: the parent can finish or
+                    # be deleted while this run waits in the queue.
+                    past_decisions_context=parent_context(
+                        decisions_repo.get_parent_decision(run_id)
+                    ),
                 )
                 state.active_agents = agents or list(DEFAULT_AGENTS)
                 state.cancel_event = cancel_event

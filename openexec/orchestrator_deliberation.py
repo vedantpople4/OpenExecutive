@@ -305,6 +305,7 @@ class DeliberationOrchestrator:
                 challenges=self.state.challenges,
                 board_summary=self.state.board_summary,
                 active_agents=active_agents,
+                past_decisions_context=self.state.past_decisions_context,
             )
             system_prompt = self._get_system_prompt(agent_name)
 
@@ -341,6 +342,7 @@ class DeliberationOrchestrator:
                         challenges=self.state.challenges,
                         board_summary=self.state.board_summary,
                         active_agents=active_agents,
+                        past_decisions_context=self.state.past_decisions_context,
                     )
 
                     ai_response = client.complete_json_with_retry(

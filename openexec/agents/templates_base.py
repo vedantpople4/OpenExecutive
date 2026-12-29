@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Dict
 
 import requests
 from openexec.ai.errors import error_label
+from openexec.ai.prompts import past_decisions_section
 
 from .interface import AgentReport
 
@@ -129,7 +130,8 @@ class AgentTemplate:
 
     def synthesize_team_position(self, team_reports: Dict[str, AgentReport], state: "SimulationState") -> AgentReport:
         """Synthesize reports from the CXO's team into a consolidated position."""
-        team_context = "\n\n## INTERNAL TEAM REPORTS\n"
+        team_context = "\n".join(past_decisions_section(state.past_decisions_context))
+        team_context += "\n\n## INTERNAL TEAM REPORTS\n"
         for member_name, report in team_reports.items():
             team_context += f"\n### {member_name.upper()} Report\n- Summary: {report.summary}\n- Findings: {report.key_findings}\n"
 
