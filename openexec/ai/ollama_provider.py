@@ -1,5 +1,5 @@
 from openexec.ai.json_utils import JSONPipeline
-from openexec.ai.errors import error_label
+from openexec.ai.errors import OutputLimitReached, error_label
 from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
@@ -60,15 +60,19 @@ class OllamaProvider:
         for attempt in range(max_retries + 1):
             try:
                 if listener:
-                    content = self._stream_content(url, payload, headers, timeout, listener)
+                    content, finish_reason = self._stream_content(url, payload, headers, timeout, listener)
                 else:
                     response = requests.post(
                         url, json=payload, headers=headers,
                         timeout=timeout
                     )
                     response.raise_for_status()
-                    result = response.json()
-                    content = result["choices"][0]["message"].get("content")
+                    choice = response.json()["choices"][0]
+                    content = choice["message"].get("content")
+                    finish_reason = choice.get("finish_reason")
+                if finish_reason == "length" and not self._holds_an_object(content or ""):
+                    # Do not try again: the same limit cuts the next reply also.
+                    raise OutputLimitReached()
                 if not content:
                     # reasoning_content (extended thinking) is not an answer.
                     # Surfacing it as content would feed raw reasoning text into
@@ -89,13 +93,19 @@ class OllamaProvider:
                     f"LLM API call failed after {attempt + 1} attempts: {e}"
                 )
 
-    def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> str:
-        """Same request, streamed: report progress to `listener`, return the answer.
+    def _holds_an_object(self, text: str) -> bool:
+        """True if the JSON object is complete, thus the limit cut only the text after it."""
+        return isinstance(self._pipeline._decode(self._pipeline._preprocess(text)), dict)
+
+    def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> tuple[str, str | None]:
+        """Same request, streamed: report progress to `listener`, return the answer
+        and its finish reason.
 
         `timeout` then limits each silence rather than the whole reply, so a slow
         model that is still writing is no longer cut off.
         """
         thinking = content = ""
+        finish_reason = None
         with requests.post(
             url, json={**payload, "stream": True}, headers=headers,
             timeout=timeout, stream=True,
@@ -107,7 +117,7 @@ class OllamaProvider:
                     continue
                 data = line[len(b"data:"):].strip()
                 if data == b"[DONE]":
-                    return content
+                    return content, finish_reason
                 chunk = json.loads(data.decode("utf-8"))
                 if chunk.get("error"):
                     # The model failed after the 200 was already sent.
@@ -117,6 +127,7 @@ class OllamaProvider:
                     raise requests.exceptions.RequestException(f"LLM stream error: {code or 'no code'}")
                 if not chunk.get("choices"):
                     continue
+                finish_reason = chunk["choices"][0].get("finish_reason") or finish_reason
                 delta = chunk["choices"][0].get("delta") or {}
                 if delta.get("content"):
                     content += delta["content"]

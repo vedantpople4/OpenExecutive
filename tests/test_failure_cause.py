@@ -4,6 +4,7 @@ import pytest
 import requests
 
 from openexec.agents.templates_base import failure_cause
+from openexec.ai.errors import OutputLimitReached
 
 
 def wrapped(error):
@@ -28,6 +29,8 @@ def http_error(status):
     (wrapped(requests.ConnectTimeout("SECRET")), "before the timeout"),
     (wrapped(requests.ConnectionError("SECRET")), "could not connect"),
     (wrapped(http_error(401)), "HTTP status 401"),
+    (OutputLimitReached(), "reached its output limit"),
+    (OutputLimitReached(), "max_tokens"),
     (RuntimeError("SECRET"), "not get a reply that it can use (RuntimeError)"),
     (ValueError("SECRET"), "not get a reply that it can use (ValueError)"),
 ])

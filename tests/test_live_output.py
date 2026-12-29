@@ -6,6 +6,7 @@ from unittest.mock import MagicMock, Mock
 import pytest
 import requests
 
+from openexec.ai.errors import OutputLimitReached
 from openexec.ai.live_output import watch_output
 from openexec.ai.ollama_provider import OllamaProvider
 from openexec.agents.interface import AgentReport
@@ -66,6 +67,14 @@ def test_a_stream_error_gives_the_code_and_not_the_text(ask):
 def test_thinking_without_an_answer_is_an_error(ask):
     with pytest.raises(RuntimeError, match="no 'content'"):
         ask(stream(THINKING))
+
+
+@pytest.mark.parametrize("before", [FIRST, THINKING])
+def test_a_streamed_reply_that_is_cut_is_an_error(ask, before):
+    end = {"choices": [{"delta": {}, "finish_reason": "length"}]}
+    usage = {"choices": [], "usage": {"completion_tokens": 8192}}
+    with pytest.raises(OutputLimitReached):
+        ask(stream(before, end, usage))
 
 
 def test_a_broken_listener_does_not_spoil_the_reply(ask):

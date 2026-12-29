@@ -9,6 +9,16 @@ class UnreadableAnswer(ValueError):
     because error_label prints it."""
 
 
+class OutputLimitReached(UnreadableAnswer):
+    """The model used all its output tokens before it completed the answer."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The model reached its output limit before it completed the answer. "
+            'Increase "max_tokens" in the settings file.'
+        )
+
+
 def exception_chain(exc: BaseException) -> Iterator[BaseException]:
     """The exception, then each exception that caused it."""
     seen: set[int] = set()

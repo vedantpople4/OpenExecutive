@@ -9,15 +9,17 @@ import pytest
 import requests
 
 from openexec.ai.client import AIClient
+from openexec.ai.errors import OutputLimitReached
 from openexec.ai.ollama_provider import OllamaProvider
 
 CONFIG = {"base_url": "http://llm.test/v1/", "model": "m1", "max_retries": 0}
 URL = "http://llm.test/v1/chat/completions"
 
 
-def reply(content):
+def reply(content, finish_reason="stop"):
     response = Mock()
-    response.json.return_value = {"choices": [{"message": {"content": content}}]}
+    response.json.return_value = {
+        "choices": [{"message": {"content": content}, "finish_reason": finish_reason}]}
     return response
 
 
@@ -114,6 +116,20 @@ def test_a_cut_correction_is_an_error(llm, post):
     post.side_effect = [reply("not json"), reply('{"a": {"b": 1}, "c": "x')]
     with pytest.raises(ValueError, match="after 4 layers"):
         llm.complete_json("q")
+
+
+@pytest.mark.parametrize("method", ["complete", "complete_json", "complete_json_with_retry"])
+@pytest.mark.parametrize("cut", ['{"title": "Go", "summary": "Buy', "See [1]: we recom", "", None])
+def test_a_cut_reply_is_an_error_and_the_model_cannot_complete_it(llm, post, method, cut):
+    post.side_effect = [reply(cut, "length"), reply('{"title": "Go", "summary": "Buy"}')]
+    with pytest.raises(OutputLimitReached, match="max_tokens"):
+        getattr(llm, method)("q")
+    assert post.call_count == 1
+
+
+def test_a_reply_that_is_cut_after_its_json_is_complete(llm, post):
+    post.return_value = reply('```json\n{"a": 1}\n```\nThis answer is', "length")
+    assert llm.complete_json("q") == {"a": 1}
 
 
 def test_provider_correction_keeps_the_seed(post):

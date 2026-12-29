@@ -334,6 +334,11 @@ database.
   the model answered no executive in the analysis phase, the run stops there, and the
   log shows `Run <id> failed: ModelDidNotAnswer`. If it answered at least one, the
   status is `completed`.
+- `The model reached its output limit before it completed the answer` means that the
+  provider cut the reply (`finish_reason: "length"`). The run uses a placeholder report
+  and not the incomplete one. Increase `max_tokens` in `/etc/openexec/settings.json`,
+  then start the API again. The tokens that a model uses to think also count. If the
+  value is high already, examine the context length of a local model server.
 - The API and web logs must not contain a question, answer, email, token or search
   text, because they stay after a user deletes a decision. Keep this rule when you add
   a log line.
