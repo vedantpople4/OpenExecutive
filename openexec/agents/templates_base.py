@@ -3,10 +3,11 @@ across the four executives; only role metadata, fallback content, and
 synthesis wording differ. Keeps per-role drift from silently diverging (the
 fallback paths used to be copy-pasted four times)."""
 
-from typing import TYPE_CHECKING, Dict
+from typing import TYPE_CHECKING, Any, Dict
 
 import requests
-from openexec.ai.errors import OutputLimitReached, error_label, is_timeout
+from openexec.ai.errors import OutputLimitReached, error_label, exception_chain, is_timeout
+from openexec.ai.ollama_provider import PERMANENT_STATUSES
 from openexec.ai.prompts import past_decisions_section
 
 from .interface import AgentReport
@@ -16,7 +17,7 @@ if TYPE_CHECKING:
 
 
 def failure_cause(error: Exception) -> str:
-    """Tell the user why a model call failed.
+    """Tell the operator why a model call failed.
 
     Do not add the text of the error: it can contain the question or the model reply.
     """
@@ -31,6 +32,20 @@ def failure_cause(error: Exception) -> str:
     if isinstance(cause, requests.HTTPError) and cause.response is not None:
         return f"The model server answered with HTTP status {cause.response.status_code}."
     return f"OpenExec did not get a reply that it can use ({type(cause).__name__})."
+
+
+def retry_can_help(error: Exception) -> bool:
+    """False if each new run fails in the same way until the operator corrects something."""
+    return not any(
+        isinstance(link, OutputLimitReached)
+        or getattr(getattr(link, "response", None), "status_code", None) in PERMANENT_STATUSES
+        for link in exception_chain(error)
+    )
+
+
+def failure_details(error: Exception) -> Dict[str, Any]:
+    """What ModelDidNotAnswer reads in the `reasoning` of a placeholder report."""
+    return {"failure_cause": failure_cause(error), "retry_can_help": retry_can_help(error)}
 
 
 class AgentTemplate:
@@ -48,7 +63,7 @@ class AgentTemplate:
     fallback_focus_areas: list[str] = []
     fallback_recommendations: list[str] = []
     fallback_risks: list[str] = []
-    failure_cause = ""
+    failure: Dict[str, Any] = {}
 
     def __init__(self):
         """Initialize CXO agent with AI client, falling back to hardcoded."""
@@ -61,7 +76,11 @@ class AgentTemplate:
             print(f"Warning: AI client initialization failed: {error_label(e)}")
             print("Falling back to hardcoded analysis.")
             self.use_ai = False
-            self.failure_cause = f"The AI client did not start ({type(e).__name__})."
+            # The registry keeps this agent, so each run fails until a restart.
+            self.failure = {
+                "failure_cause": f"The AI client did not start ({type(e).__name__}).",
+                "retry_can_help": False,
+            }
 
     # ------------------------------------------------------------------
     # Per-role fallback content hooks
@@ -83,7 +102,7 @@ class AgentTemplate:
             reasoning={
                 "data_used": list(state.data_corpus.keys()),
                 "focus_areas": self.fallback_focus_areas,
-                "failure_cause": self.failure_cause,
+                **self.failure,
             },
             is_fallback=True,
         )
@@ -116,7 +135,7 @@ class AgentTemplate:
 
                 return AgentReport.from_llm_response(self.name, response_data)
             except Exception as e:
-                self.failure_cause = failure_cause(e)
+                self.failure = failure_details(e)
                 print(f"AI analysis failed: {error_label(e)}")
                 print("Falling back to hardcoded analysis.")
 

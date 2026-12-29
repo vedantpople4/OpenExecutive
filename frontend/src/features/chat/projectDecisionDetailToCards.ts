@@ -77,7 +77,9 @@ export function projectDecisionDetailToCards(detail: DecisionDetail): Transcript
       variant: 'stopped',
       message:
         detail.status === 'stopped'
-          ? 'This deliberation was stopped before the board reached a decision. The discussion above is what completed.'
+          ? `This deliberation was stopped before the board reached a decision.${
+              analysisReports.length > 0 ? ' The discussion above is what completed.' : ''
+            }`
           : NO_BOARD_DECISION_MESSAGE,
     })
   } else {

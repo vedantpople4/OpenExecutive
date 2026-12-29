@@ -53,7 +53,7 @@ describe('a run in progress, opened by refreshing the page', () => {
 
     expect(await screen.findByText('Waiting for the board to start…')).toBeInTheDocument()
     expect(screen.getByText('Raise prices?')).toBeInTheDocument()
-    expect(screen.queryByText(/No board decision/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/did not record a decision/)).not.toBeInTheDocument()
 
     send(event('e1', 'inception_started'))
     send(event('e2', 'agent_speaking', { agent_name: 'ceo' }))

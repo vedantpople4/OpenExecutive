@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_BOARD_DECISION_MESSAGE } from './boardDecision'
 import { projectDecisionDetailToCards } from './projectDecisionDetailToCards'
 import { primaryDecisionDetail } from '../../api/mock/decisions'
 import type { ErrorCardData, PhaseCardData } from './chat.types'
@@ -64,6 +65,20 @@ describe('projectDecisionDetailToCards — failed and stopped runs', () => {
     expect(phases.map((p) => p.phase)).toContain('deliberation')
   })
 
+  it('does not point to a discussion when the run was stopped before the first report', () => {
+    const cards = projectDecisionDetailToCards({
+      ...primaryDecisionDetail,
+      status: 'stopped',
+      agent_reports: {},
+      deliberation_rounds: {},
+      board_decision: {} as typeof primaryDecisionDetail.board_decision,
+    })
+
+    expect(cards.at(-1)).toMatchObject({
+      message: 'This deliberation was stopped before the board reached a decision.',
+    })
+  })
+
   it('falls back gracefully for legacy rows persisted before status existed', () => {
     const cards = projectDecisionDetailToCards({
       ...primaryDecisionDetail,
@@ -71,6 +86,6 @@ describe('projectDecisionDetailToCards — failed and stopped runs', () => {
     })
 
     const error = cards.find((c) => c.kind === 'error') as ErrorCardData
-    expect(error.message).toBe('No board decision was recorded for this run.')
+    expect(error.message).toBe(NO_BOARD_DECISION_MESSAGE)
   })
 })

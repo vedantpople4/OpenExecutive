@@ -14,7 +14,13 @@ from openexec.agents import DEFAULT_AGENTS, registry
 from openexec.ai.errors import error_label
 from openexec.ai.live_output import watch_output
 from openexec.cancellation import time_limit
-from openexec.orchestrator import Orchestrator, SimulationState
+from openexec.orchestrator import (
+    ERRORS_FOR_THE_USER,
+    ModelDidNotAnswer,
+    Orchestrator,
+    SimulationState,
+    message_for_the_user,
+)
 from openexec.utils import extract_action_items, sanitize_prompt
 
 from app.config import get_settings
@@ -137,8 +143,15 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
             except Exception as exc:
                 # orchestrator.run() already emits an ErrorOccurred event itself
                 # (via the same sink) before re-raising -- no duplicate event here.
-                # The decision row keeps the message, and the log does not.
-                logger.error("Run %s failed: %s", run_id, error_label(exc))
-                decisions_repo.fail_decision(run_id, str(exc))
+                # The user gets advice, and the operator gets the cause here.
+                label = error_label(exc)
+                if isinstance(exc, ModelDidNotAnswer):
+                    label += f": {' '.join(exc.causes)}"
+                logger.error(
+                    "Run %s failed: %s", run_id, label,
+                    # The log format prints the traceback without the text of the error.
+                    exc_info=not isinstance(exc, ERRORS_FOR_THE_USER),
+                )
+                decisions_repo.fail_decision(run_id, message_for_the_user(exc))
     finally:
         _unregister_cancel_event(run_id)

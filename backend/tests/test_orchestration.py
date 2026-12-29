@@ -15,6 +15,7 @@ from types import SimpleNamespace
 
 from openexec.ai.live_output import current_listener
 from openexec.events import AgentSpeaking, InceptionCompleted, SynthesisCompleted
+from openexec.orchestrator import UNEXPECTED_ERROR_MESSAGE
 
 from app.repositories import decisions as repo
 from app.repositories import events as events_repo
@@ -232,7 +233,7 @@ def test_run_deliberation_fails_decision_on_exception(client, monkeypatch):
 
     item = repo.get_decision(run_id)
     assert item["status"] == "error"
-    assert item["error_message"] == "provider timeout"
+    assert item["error_message"] == UNEXPECTED_ERROR_MESSAGE
 
 
 def test_run_deliberation_serializes_concurrent_runs(client, monkeypatch):

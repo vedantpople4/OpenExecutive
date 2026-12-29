@@ -260,14 +260,14 @@ def check_agent_names(names: List[str]) -> List[str]:
 
 
 MODEL_HELP = ("Next step: Make sure that the model server is running. Then check base_url, "
-              "model and api_key in the AI settings.")
+              "model, api_key and max_tokens in the AI settings.")
 
 
-def print_model_failure(state: SimulationState) -> None:
+def print_model_failure(error: ModelDidNotAnswer) -> None:
     """Tell the user why the model wrote no report, and what to do."""
-    causes = [report.reasoning.get("failure_cause") for report in state.agent_outputs.values()]
     console.print("\nERROR: The model did not write any report, so there is no decision.")
-    console.print(f"Cause: {next(filter(None, causes), 'Unknown. Read the messages above.')}")
+    for cause in error.causes or ["Unknown. Read the messages above."]:
+        console.print(f"Cause: {cause}")
     console.print(MODEL_HELP)
     console.print("OpenExec did not save a report, a decision or a memory for this run.")
 
@@ -752,8 +752,8 @@ def _run_simulation(
 
     except typer.Exit:
         raise
-    except ModelDidNotAnswer:
-        print_model_failure(state)
+    except ModelDidNotAnswer as e:
+        print_model_failure(e)
         raise typer.Exit(1)
     except Exception as e:
         console.print(f"\nERROR: Simulation failed: {e}")

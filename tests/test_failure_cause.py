@@ -4,8 +4,8 @@ import pytest
 import requests
 from urllib3.exceptions import ReadTimeoutError
 
-from openexec.agents.templates_base import failure_cause
-from openexec.ai.errors import OutputLimitReached
+from openexec.agents.templates_base import failure_cause, retry_can_help
+from openexec.ai.errors import OutputLimitReached, UnreadableAnswer
 
 
 def wrapped(error):
@@ -40,3 +40,15 @@ def test_gives_the_cause_without_the_text_of_the_error(error, expected):
     cause = failure_cause(error)
     assert expected in cause
     assert "SECRET" not in cause
+
+
+@pytest.mark.parametrize("error, expected", [
+    *[(wrapped(http_error(status)), False) for status in (401, 402, 403, 404)],
+    (OutputLimitReached(), False),
+    *[(wrapped(http_error(status)), True) for status in (408, 429, 500, 503)],
+    (wrapped(requests.ReadTimeout()), True),
+    (wrapped(requests.ConnectionError()), True),
+    (UnreadableAnswer("not JSON"), True),
+])
+def test_tells_if_a_new_try_can_help(error, expected):
+    assert retry_can_help(error) is expected

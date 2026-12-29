@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 from openexec.agents import register_default_agents, registry
+from openexec.ai.errors import OutputLimitReached
 from openexec.ai.ollama_provider import OllamaProvider
 from openexec.events import EventType
 from openexec.orchestrator import ModelDidNotAnswer, Orchestrator, SimulationState
@@ -55,6 +56,56 @@ def test_a_silent_model_stops_the_run_after_the_analysis(run):
     assert "SECRET" not in str(error) and "QUESTION" not in str(error)
     assert [e.event_type for e in events][-2:] == [EventType.ANALYSIS_COMPLETED, EventType.ERROR_OCCURRED]
     assert events[-1].error_message == str(error)
+
+
+def fail_with(*errors):
+    """Each executive gets the next error, and the last error repeats."""
+    def answers(n):
+        raise errors[min(n, len(errors)) - 1]
+    return answers
+
+
+def test_a_cause_that_stays_tells_the_user_that_a_new_try_does_not_help(run):
+    _, events, _, error = run(fail_with(OutputLimitReached()))
+
+    assert "A new try will not help until the site operator corrects the problem." in str(error)
+    assert "Try again" not in str(error) and "max_tokens" not in str(error)
+    assert events[-1].error_message == str(error)
+    assert error.causes == [str(OutputLimitReached())]
+
+
+@pytest.mark.parametrize("errors", [
+    (RuntimeError("SECRET"), OutputLimitReached()), (OutputLimitReached(), RuntimeError("SECRET"))])
+def test_one_cause_that_can_go_away_is_sufficient_to_try_again(run, errors):
+    _, _, _, error = run(fail_with(*errors))
+
+    assert "Try again in a few minutes." in str(error) and "will not help" not in str(error)
+    assert len(error.causes) == 2 and "SECRET" not in " ".join(error.causes)
+
+
+def test_a_client_that_did_not_start_needs_the_operator(run, monkeypatch):
+    # The registry keeps the agent, so only a restart reads the settings again.
+    monkeypatch.setenv("OPENEXEC_SETTINGS_PATH", "missing.json")
+    calls, _, _, error = run(lambda n: True)
+
+    assert calls == []
+    assert "A new try will not help" in str(error)
+    assert error.causes == ["The AI client did not start (FileNotFoundError)."]
+
+
+def test_an_unexpected_error_does_not_show_its_text(run, monkeypatch):
+    events = []
+
+    def fail(self):
+        self.event_store.append = events.append
+        raise ValueError("SECRET")
+
+    monkeypatch.setattr(Orchestrator, "run_analysis", fail)
+    with pytest.raises(ValueError):
+        run(lambda n: True)
+
+    assert events[-1].error_message == (
+        "The server had an error, so the board made no decision. Try again in a few minutes.")
 
 
 @pytest.mark.parametrize("number", range(1, len(BOARD) + 1))

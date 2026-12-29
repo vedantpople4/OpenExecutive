@@ -50,7 +50,6 @@ def tick(loop: Any) -> list[str]:
                 event_id=str(uuid.uuid4()),
                 aggregate_id=run_id,
                 error_message=INTERRUPTED_MESSAGE,
-                phase="interrupted",
             )
         )
     if swept:

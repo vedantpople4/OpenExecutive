@@ -11,6 +11,7 @@ import { projectDecisionDetailToCards } from './projectDecisionDetailToCards'
 import { expireRejectedSession } from '../../queryClient'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { useRunStore } from '../../stores/useRunStore'
+import { ApiError } from '../../api/client'
 import { submitPrompt, stopDecision } from '../../api/endpoints'
 import type { BoardDecisionCardData, ErrorCardData, TranscriptCard } from './chat.types'
 import './ChatPage.css'
@@ -153,7 +154,8 @@ export function ChatPage() {
       // they want, and clearing it would silently downgrade the retry to an unparented run.
       setSubmitError({
         message:
-          err instanceof Error && err.message
+          // Any other error is the browser's own text, such as "Failed to fetch".
+          err instanceof ApiError
             ? `Couldn't start this deliberation: ${err.message}`
             : "Couldn't start this deliberation. Check your connection and try again.",
         parentRunId,
