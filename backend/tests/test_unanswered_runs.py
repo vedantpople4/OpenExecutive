@@ -1,8 +1,11 @@
 """A run that the model never answered is a failed run, not a completed decision.
 These tests run the real engine and replace only the model."""
 
+import io
 import json
 
+import pytest
+import requests
 from openexec.ai.ollama_provider import OllamaProvider
 from psycopg.types.json import Json
 
@@ -38,6 +41,41 @@ def test_a_run_with_only_placeholders_fails(client, monkeypatch, fresh_agents):
     [item] = client.get("/decisions").json()["items"]
     assert item["status"] == "error"
     assert client.get("/dashboard").json()["agent_alignment"] == {}
+
+
+NO_ANSWER = "The AI model did not give a usable answer, so the board made no decision. "
+TRY_AGAIN = NO_ANSWER + "Try again in a few minutes."
+ASK_THE_OPERATOR = NO_ANSWER + (
+    "A new try will not help until the site operator corrects the problem. "
+    "Your question stays in your list of decisions."
+)
+CUT_REPLY = b'data: {"choices": [{"delta": {"content": "{"}, "finish_reason": "length"}]}\n\ndata: [DONE]\n\n'
+
+
+@pytest.mark.parametrize("status, body, message, cause", [
+    (401, b"provider text", ASK_THE_OPERATOR, "HTTP status 401."),
+    (500, b"provider text", TRY_AGAIN, "HTTP status 500."),
+    (200, CUT_REPLY, ASK_THE_OPERATOR, 'Increase "max_tokens" in the settings file.'),
+])
+def test_the_user_gets_advice_and_the_log_gets_the_cause(
+    client, monkeypatch, fresh_agents, caplog, status, body, message, cause
+):
+    def reply(*args, **kwargs):
+        response = requests.Response()
+        response.status_code = status
+        response.raw = io.BytesIO(body)
+        return response
+
+    monkeypatch.setattr(requests, "post", reply)
+    monkeypatch.setattr("time.sleep", lambda seconds: None)
+
+    detail, events = _run(client, ["ceo", "cfo"])
+
+    assert detail["error_message"] == events[-1]["error_message"] == message
+    [line] = [r.getMessage() for r in caplog.records if " failed: " in r.getMessage()]
+    assert line.startswith(f"Run {detail['runId']} failed: ModelDidNotAnswer: ")
+    assert line.endswith(cause) and line.count(cause) == 1
+    assert "provider text" not in line
 
 
 def test_a_run_with_one_real_analysis_report_completes(client, monkeypatch, fresh_agents):

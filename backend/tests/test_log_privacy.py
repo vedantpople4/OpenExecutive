@@ -93,11 +93,13 @@ def test_a_provider_error_prints_its_type_and_status_only(
     assert SECRET not in out + err
 
 
-def test_a_failed_run_logs_its_id_and_error_type(client, monkeypatch, server_log):
+def test_an_unexpected_error_logs_its_type_and_place_and_shows_no_text(
+    client, monkeypatch, server_log
+):
     def fail(self):
         raise ValueError(f"cannot read {SECRET}")
 
-    monkeypatch.setattr(orchestration.Orchestrator, "run", fail)
+    monkeypatch.setattr(orchestration.Orchestrator, "run_inception", fail)
 
     run_id = client.post(
         "/decisions", json={"prompt": SECRET, "agents": [], "teamModeEnabled": False}
@@ -106,7 +108,13 @@ def test_a_failed_run_logs_its_id_and_error_type(client, monkeypatch, server_log
     log = server_log.getvalue()
     assert re.search(rf"^\d{{4}}-\S+ \S+ INFO \S+: Run {run_id} started$", log, re.M)
     assert re.search(rf"^\d{{4}}-\S+ \S+ ERROR \S+: Run {run_id} failed: ValueError$", log, re.M)
+    assert "in run_inception" in log
     assert SECRET not in log
+    detail = client.get(f"/decisions/{run_id}").json()
+    events = client.get(f"/decisions/{run_id}/events").text
+    assert detail["error_message"].startswith("The server had an error")
+    assert detail["error_message"] in events
+    assert "cannot read" not in detail["error_message"] + events
 
 
 def test_an_unhandled_error_logs_a_traceback_that_the_response_id_finds(

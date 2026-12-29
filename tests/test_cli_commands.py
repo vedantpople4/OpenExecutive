@@ -15,6 +15,7 @@ from typer.testing import CliRunner
 
 from openexec import cli
 from openexec.ai.client import AIClient
+from openexec.ai.errors import OutputLimitReached
 from openexec.decision_tracker import DecisionTracker
 from openexec.feedback import FeedbackSystem
 from openexec.knowledge_base import KnowledgeBase
@@ -515,6 +516,22 @@ class TestRun:
         assert not list((sandbox / "decisions").iterdir())
         assert not list(sandbox.glob("quick_*")) and not list(sandbox.glob("batch_*"))
         assert [path.name for path in events.iterdir()] == ["other.json"]
+
+    def test_a_model_failure_shows_each_cause_one_time(self, sandbox, monkeypatch):
+        (sandbox / "settings.json").write_text("{}")
+        monkeypatch.setattr(cli.registry, "_agents", {})
+        errors = iter([OutputLimitReached(), ValueError("SECRET")])
+
+        def fail(self, **kwargs):
+            raise next(errors, OutputLimitReached())
+
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", fail)
+
+        out = invoke("run", PROMPT, code=1)
+
+        assert out.count("reached its output limit") == 1
+        assert "that it can use (ValueError)" in out
+        assert "Next step:" in out and "SECRET" not in out
 
     @pytest.mark.parametrize("error, code", [(KeyboardInterrupt(), 130), (ValueError("broken"), 1)])
     def test_a_run_that_stops_early_leaves_no_question(self, sandbox, monkeypatch, error, code):

@@ -106,6 +106,8 @@ def test_the_interruption_is_stored_and_ends_any_live_stream(_reset_tables):
     assert published_run_id == run_id
     assert live_event["type"] == "error_occurred"
     assert live_event["error_message"] == run_liveness.INTERRUPTED_MESSAGE
+    # The card shows "During <phase>", and the message tells the user enough.
+    assert live_event["phase"] == ""
 
 
 def test_api_startup_fails_runs_the_previous_process_abandoned(_reset_tables):
