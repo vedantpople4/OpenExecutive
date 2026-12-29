@@ -1,5 +1,4 @@
 from openexec.ai.json_utils import JSONPipeline
-from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
 import json
 import os
 from pathlib import Path
@@ -86,7 +85,7 @@ class AIClient:
         return self._pipeline.parse(
             raw_response,
             system_prompt=system_prompt,
-            correct_fn=self._self_correct,
+            correct_fn=self.provider._self_correct,
         )
 
     def complete_json_with_retry(
@@ -108,43 +107,5 @@ class AIClient:
             raw_response,
             system_prompt=system_prompt,
             max_correction_attempts=max_attempts - 1,
-            correct_fn=self._self_correct,
+            correct_fn=self.provider._self_correct,
         )
-
-    def _self_correct(
-        self,
-        broken_text: str,
-        system_prompt: str | None = None,
-    ) -> str:
-        import requests
-
-        user_prompt = _CORRECTION_USER.format(broken_text=broken_text)
-
-        messages = [{"role": "user", "content": user_prompt}]
-        if system_prompt:
-            messages.insert(0, {"role": "system", "content": _CORRECTION_SYSTEM})
-        else:
-            messages.insert(0, {"role": "system", "content": _CORRECTION_SYSTEM})
-
-        payload = {
-            "model": self.provider.ai_config.get("model", "llama3"),
-            "messages": messages,
-            "max_tokens": self.provider.ai_config.get("max_tokens", 4096),
-            "temperature": 0.0,
-        }
-
-        url = f"{self.provider.ai_config['base_url'].rstrip('/')}/chat/completions"
-        headers = {"Content-Type": "application/json"}
-        api_key = self.provider.ai_config.get("api_key")
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-
-        try:
-            response = requests.post(
-                url, json=payload, headers=headers,
-                timeout=self.provider.ai_config.get("timeout", 120)
-            )
-            response.raise_for_status()
-            return response.json()["choices"][0]["message"]["content"].strip()
-        except Exception:
-            return broken_text
