@@ -6,7 +6,7 @@ fallback paths used to be copy-pasted four times)."""
 from typing import TYPE_CHECKING, Dict
 
 import requests
-from openexec.ai.errors import OutputLimitReached, error_label
+from openexec.ai.errors import OutputLimitReached, error_label, is_timeout
 from openexec.ai.prompts import past_decisions_section
 
 from .interface import AgentReport
@@ -24,7 +24,7 @@ def failure_cause(error: Exception) -> str:
     cause = (isinstance(error, RuntimeError) and error.__context__) or error
     if isinstance(cause, OutputLimitReached):
         return str(cause)
-    if isinstance(cause, requests.Timeout):
+    if is_timeout(cause):
         return "The model did not answer before the timeout."
     if isinstance(cause, requests.ConnectionError):
         return "OpenExec could not connect to the model server."

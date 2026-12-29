@@ -90,12 +90,12 @@ def test_strips_markdown_fences():
     assert result == {"key": "value"}
 
 
-def test_complete_retries_on_timeout():
-    """complete() should retry on timeout with exponential backoff."""
+def test_complete_retries_on_connection_error():
+    """complete() should retry a failed connection with exponential backoff."""
     from unittest.mock import Mock, patch
     import requests
 
-    # First two calls timeout, third succeeds
+    # First two calls fail, third succeeds
     mock_response = Mock()
     mock_response.json.return_value = {
         "choices": [{"message": {"content": "success"}}]
@@ -104,8 +104,8 @@ def test_complete_retries_on_timeout():
     mock_response.raise_for_status = Mock()
 
     side_effects = [
-        requests.exceptions.Timeout("Connection timed out"),
-        requests.exceptions.Timeout("Connection timed out"),
+        requests.exceptions.ConnectionError("Connection reset"),
+        requests.exceptions.ConnectionError("Connection reset"),
         mock_response
     ]
 
@@ -131,7 +131,7 @@ def test_complete_fails_after_all_retries():
     import requests
 
     with patch('openexec.ai.ollama_provider.requests.post') as mock_post:
-        mock_post.side_effect = requests.exceptions.Timeout("Connection timed out")
+        mock_post.side_effect = requests.exceptions.ConnectionError("Connection reset")
         with patch('time.sleep', return_value=None):
             ai_config = {
                 "base_url": "http://localhost:11434",

@@ -41,6 +41,10 @@ class Settings:
     session_secret: str
     # What one user, and everyone together, may start. See app/repositories/decisions.py.
     run_limits: RunLimits
+    # The time that one run may take. Runs go one at a time, so a run that does
+    # not end holds every other user. The default is 30 calls (a full board with
+    # teams) that each take the default model timeout of 120 seconds.
+    max_run_minutes: float
 
 
 # Read once at import, not per call, so an unset OPENEXEC_SESSION_SECRET gives a
@@ -84,4 +88,5 @@ def get_settings() -> Settings:
             daily_total=int(os.environ.get("OPENEXEC_MAX_DAILY_RUNS_TOTAL", "100")),
             max_queued=int(os.environ.get("OPENEXEC_MAX_QUEUED_RUNS", "15")),
         ),
+        max_run_minutes=float(os.environ.get("OPENEXEC_MAX_RUN_MINUTES", "60")),
     )

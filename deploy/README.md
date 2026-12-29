@@ -280,6 +280,22 @@ in 24 hours, and all users together can start 100. `.env.example` lists the
 variables. They limit how many deliberations start. They do not limit the rate
 of other requests, and they do not replace a spend cap at the model provider.
 
+**Time limit.** `OPENEXEC_MAX_RUN_MINUTES` in `.env` is the longest time that one
+deliberation can take. The default is 60. A full board with teams makes up to 30 model
+calls, and 30 calls of 120 seconds take 60 minutes. The time in the queue does not
+count. At the limit, the deliberation fails with a message to the user, and the next
+one starts. A server that goes silent immediately before the limit can hold it for one
+more `timeout` of `settings.json` (120 seconds by default).
+
+- If your provider is fast, use a lower value. With 20 seconds for each call, the
+  longest deliberation takes 10 minutes, so 20 is sufficient.
+- If a slow local model needs more time, use a higher value.
+
+OpenExec does not repeat a call that got no answer before `timeout`. If a local model
+needs more than 120 seconds to load or to start its answer, increase `timeout`. When
+the model server does not answer at all, a board of four fails after four calls, which
+is 8 minutes with the default `timeout`.
+
 **Database access.** `schema.sql` enables row level security with no policies,
 so the public anon key cannot read decisions through Supabase's own API. The
 OpenExec API connects as the owner of the tables and is not affected.
@@ -339,6 +355,8 @@ database.
   and not the incomplete one. Increase `max_tokens` in `/etc/openexec/settings.json`,
   then start the API again. The tokens that a model uses to think also count. If the
   value is high already, examine the context length of a local model server.
+- `Run <id> failed: RunTimeLimitReached` means that the deliberation used all the time
+  of `OPENEXEC_MAX_RUN_MINUTES`. See "Time limit" above.
 - The API and web logs must not contain a question, answer, email, token or search
   text, because they stay after a user deletes a decision. Keep this rule when you add
   a log line.

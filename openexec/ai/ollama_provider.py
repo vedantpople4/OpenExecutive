@@ -1,7 +1,8 @@
 from openexec.ai.json_utils import JSONPipeline
-from openexec.ai.errors import OutputLimitReached, error_label
+from openexec.ai.errors import OutputLimitReached, error_label, is_timeout
 from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
+from openexec.cancellation import RunTimeLimitReached, limit_timeout, time_is_over
 import json
 import requests
 from typing import Any, Dict, Optional
@@ -66,7 +67,8 @@ class OllamaProvider:
                 return content
             except requests.exceptions.RequestException as e:
                 status = getattr(e.response, "status_code", None)
-                if attempt < max_retries and status not in PERMANENT_STATUSES:
+                # A try after a timeout can wait for the full timeout again.
+                if attempt < max_retries and status not in PERMANENT_STATUSES and not is_timeout(e):
                     wait = 2 ** attempt
                     import time
                     time.sleep(wait)
@@ -82,7 +84,7 @@ class OllamaProvider:
         api_key = self.ai_config.get("api_key")
         if api_key:
             headers["Authorization"] = f"Bearer {api_key}"
-        timeout = self.ai_config.get("timeout", 120)
+        timeout = limit_timeout(self.ai_config.get("timeout", 120))
 
         listener = current_listener()
         if listener:
@@ -112,6 +114,9 @@ class OllamaProvider:
             response.raise_for_status()
             # Bytes, decoded here: requests assumes Latin-1 for text/* without a charset.
             for line in response.iter_lines():
+                # Each line, also a keep-alive, starts the timeout again.
+                if time_is_over():
+                    raise RunTimeLimitReached()
                 if not line.startswith(b"data:"):
                     continue
                 data = line[len(b"data:"):].strip()

@@ -2,6 +2,7 @@
 
 import pytest
 import requests
+from urllib3.exceptions import ReadTimeoutError
 
 from openexec.agents.templates_base import failure_cause
 from openexec.ai.errors import OutputLimitReached
@@ -27,6 +28,7 @@ def http_error(status):
 @pytest.mark.parametrize("error, expected", [
     (wrapped(requests.ReadTimeout("SECRET")), "before the timeout"),
     (wrapped(requests.ConnectTimeout("SECRET")), "before the timeout"),
+    (wrapped(requests.ConnectionError(ReadTimeoutError(None, None, "SECRET"))), "before the timeout"),
     (wrapped(requests.ConnectionError("SECRET")), "could not connect"),
     (wrapped(http_error(401)), "HTTP status 401"),
     (OutputLimitReached(), "reached its output limit"),

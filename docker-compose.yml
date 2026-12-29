@@ -47,6 +47,7 @@ services:
       OPENEXEC_MAX_DAILY_RUNS_PER_USER: ${OPENEXEC_MAX_DAILY_RUNS_PER_USER:-20}
       OPENEXEC_MAX_DAILY_RUNS_TOTAL: ${OPENEXEC_MAX_DAILY_RUNS_TOTAL:-100}
       OPENEXEC_MAX_QUEUED_RUNS: ${OPENEXEC_MAX_QUEUED_RUNS:-15}
+      OPENEXEC_MAX_RUN_MINUTES: ${OPENEXEC_MAX_RUN_MINUTES:-60}
     volumes:
       # The LLM credentials. Mounted read-only, never baked into the image
       # (.dockerignore excludes settings.json from the build context).
