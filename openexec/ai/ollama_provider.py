@@ -6,6 +6,9 @@ import json
 import requests
 from typing import Any, Dict, Optional
 
+# A second try cannot repair the API key, the payment, the permission or the model name.
+PERMANENT_STATUSES = (401, 402, 403, 404)
+
 
 class OllamaProvider:
     """Provider for Ollama-compatible LLMs (e.g., Ollama with local models like llama3, gemma, etc.).
@@ -76,14 +79,14 @@ class OllamaProvider:
                     )
                 return content
             except requests.exceptions.RequestException as e:
-                last_error = e
-                if attempt < max_retries:
+                status = getattr(e.response, "status_code", None)
+                if attempt < max_retries and status not in PERMANENT_STATUSES:
                     wait = 2 ** attempt
                     import time
                     time.sleep(wait)
                     continue
                 raise RuntimeError(
-                    f"LLM API call failed after {max_retries + 1} attempts: {last_error}"
+                    f"LLM API call failed after {attempt + 1} attempts: {e}"
                 )
 
     def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> str:

@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 # Import OpenExec modules
 from openexec.agents import register_default_agents, registry, DEFAULT_AGENTS
 from openexec.ai.client import resolve_settings_path
-from openexec.orchestrator import Orchestrator, SimulationState
+from openexec.orchestrator import ModelDidNotAnswer, Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 from openexec.main import write_report
 from openexec.decision_tracker import decision_tracker
@@ -258,24 +258,13 @@ MODEL_HELP = ("Next step: Make sure that the model server is running. Then check
               "model and api_key in the AI settings.")
 
 
-def require_model_reports(results: Dict[str, Any], state: SimulationState) -> None:
-    """Exit if the model did not write any report, because then there is no decision.
-
-    Nothing is saved: the text is only placeholders, and it would replace the
-    report and the memory of an earlier good run.
-    """
-    reports = list(results.get("agent_reports", {}).values())
-    for round_reports in results.get("deliberation_rounds", {}).values():
-        reports.extend(round_reports.values())
-    if not reports or not all(report.get("is_fallback") for report in reports):
-        return
-
+def print_model_failure(state: SimulationState) -> None:
+    """Tell the user why the model wrote no report, and what to do."""
     causes = [report.reasoning.get("failure_cause") for report in state.agent_outputs.values()]
     console.print("\nERROR: The model did not write any report, so there is no decision.")
     console.print(f"Cause: {next(filter(None, causes), 'Unknown. Read the messages above.')}")
     console.print(MODEL_HELP)
     console.print("OpenExec did not save a report, a decision or a memory for this run.")
-    raise typer.Exit(1)
 
 
 # ==============================
@@ -695,7 +684,6 @@ def _run_simulation(
 
     try:
         final_results = orchestrator.run()
-        require_model_reports(final_results, state)
 
         # Priority 3: Store conversation
         memory_storage = cfg.get("memory", {}).get("enabled", True) and not no_memory
@@ -746,6 +734,9 @@ def _run_simulation(
 
     except typer.Exit:
         raise
+    except ModelDidNotAnswer:
+        print_model_failure(state)
+        raise typer.Exit(1)
     except Exception as e:
         console.print(f"\nERROR: Simulation failed: {e}")
         import traceback

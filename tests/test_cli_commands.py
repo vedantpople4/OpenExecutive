@@ -367,14 +367,17 @@ class TestDryRun:
     def test_failed_calls_can_exceed_the_maximum(self, sandbox, monkeypatch):
         calls = []
 
-        def fail(self, **kwargs):
+        # One real report, because a run with none stops after the analysis.
+        def fail_after_the_first_call(self, **kwargs):
             calls.append(1)
+            if len(calls) == 1:
+                return {"title": "Real"}
             raise RuntimeError("model down")
 
         (sandbox / "settings.json").write_text("{}")
         monkeypatch.setattr(cli.registry, "_agents", {})
-        monkeypatch.setattr(AIClient, "complete_json_with_retry", fail)
-        invoke("run", PROMPT, code=1)
+        monkeypatch.setattr(AIClient, "complete_json_with_retry", fail_after_the_first_call)
+        invoke("run", PROMPT)
         out = invoke("run", PROMPT, "--dry-run")
         assert len(calls) > int(re.search(r"calls: \d+-(\d+)", out)[1])
         assert "Retries after a failed call or a bad reply add more calls" in out

@@ -45,6 +45,16 @@ class SimulationState:
     cancel_event: Any = None
 
 
+class ModelDidNotAnswer(Exception):
+    """Every report is a placeholder. The user sees this message."""
+
+    def __init__(self) -> None:
+        super().__init__(
+            "The AI model did not give a usable answer, so the board made no decision. "
+            "Try again in a few minutes."
+        )
+
+
 class Orchestrator:
     """Manages the multi-agent simulation workflow with Event Sourcing."""
 
@@ -518,6 +528,11 @@ class Orchestrator:
                 else:
                     synthesized_report = cxo_agent.analyze(self.state)
 
+                # A placeholder must not replace the real report of the analysis phase.
+                earlier_report = self.state.agent_outputs.get(cxo_name)
+                if synthesized_report.is_fallback and earlier_report and not earlier_report.is_fallback:
+                    synthesized_report = earlier_report
+
                 self.state.agent_outputs[cxo_name] = synthesized_report
                 self._emit_event(AgentReportGenerated(
                     event_id=str(uuid.uuid4()),
@@ -570,6 +585,10 @@ class Orchestrator:
         try:
             self.run_inception()
             self.run_analysis()
+            reports = self.state.agent_outputs.values()
+            if reports and not is_cancelled(self.state) and all(r.is_fallback for r in reports):
+                # Each later phase waits for the same retries.
+                raise ModelDidNotAnswer()
             if getattr(self, 'teams_enabled', False) and not is_cancelled(self.state):
                 self.run_team_deliberation()
             if not is_cancelled(self.state):
