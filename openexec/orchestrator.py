@@ -1,5 +1,5 @@
 from openexec.agents.interface import AgentReport
-from openexec.cancellation import is_cancelled
+from openexec.cancellation import RunTimeLimitReached, is_cancelled, time_is_over, user_stopped
 from openexec.event_store import EventStore
 from openexec.grounding import check_report_grounding
 from openexec.events import (
@@ -593,6 +593,8 @@ class Orchestrator:
                 self.run_team_deliberation()
             if not is_cancelled(self.state):
                 self.run_deliberation()
+            if time_is_over() and not user_stopped(self.state):
+                raise RunTimeLimitReached()
             if is_cancelled(self.state) and not self.state.agent_outputs:
                 # Cancelled before any agent reported: run_synthesis would raise
                 # on empty agent_outputs, which would surface as a bogus failure.

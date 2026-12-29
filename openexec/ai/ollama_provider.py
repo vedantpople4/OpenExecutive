@@ -1,7 +1,8 @@
 from openexec.ai.json_utils import JSONPipeline
-from openexec.ai.errors import error_label
+from openexec.ai.errors import OutputLimitReached, error_label, is_timeout
 from openexec.ai.live_output import OutputListener, current_listener
 from openexec.ai.prompts_constants import _CORRECTION_SYSTEM, _CORRECTION_USER
+from openexec.cancellation import RunTimeLimitReached, limit_timeout, time_is_over
 import json
 import requests
 from typing import Any, Dict, Optional
@@ -48,27 +49,13 @@ class OllamaProvider:
         if self.ai_config.get("seed") is not None:
             payload["seed"] = int(self.ai_config["seed"])
 
-        url = f"{self.base_url}/chat/completions"
-        headers = {"Content-Type": "application/json"}
-        api_key = self.ai_config.get("api_key")
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-
         max_retries = self.ai_config.get("max_retries", 2)
-        timeout = self.ai_config.get("timeout", 120)
-        listener = current_listener()
         for attempt in range(max_retries + 1):
             try:
-                if listener:
-                    content = self._stream_content(url, payload, headers, timeout, listener)
-                else:
-                    response = requests.post(
-                        url, json=payload, headers=headers,
-                        timeout=timeout
-                    )
-                    response.raise_for_status()
-                    result = response.json()
-                    content = result["choices"][0]["message"].get("content")
+                content, finish_reason = self._ask(payload)
+                if finish_reason == "length" and not self._holds_an_object(content or ""):
+                    # Do not try again: the same limit cuts the next reply also.
+                    raise OutputLimitReached()
                 if not content:
                     # reasoning_content (extended thinking) is not an answer.
                     # Surfacing it as content would feed raw reasoning text into
@@ -80,7 +67,8 @@ class OllamaProvider:
                 return content
             except requests.exceptions.RequestException as e:
                 status = getattr(e.response, "status_code", None)
-                if attempt < max_retries and status not in PERMANENT_STATUSES:
+                # A try after a timeout can wait for the full timeout again.
+                if attempt < max_retries and status not in PERMANENT_STATUSES and not is_timeout(e):
                     wait = 2 ** attempt
                     import time
                     time.sleep(wait)
@@ -89,13 +77,36 @@ class OllamaProvider:
                     f"LLM API call failed after {attempt + 1} attempts: {e}"
                 )
 
-    def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> str:
-        """Same request, streamed: report progress to `listener`, return the answer.
+    def _ask(self, payload: Dict[str, Any]) -> tuple[str | None, str | None]:
+        """Send one request. Return the answer and its finish reason."""
+        url = f"{self.base_url}/chat/completions"
+        headers = {"Content-Type": "application/json"}
+        api_key = self.ai_config.get("api_key")
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        timeout = limit_timeout(self.ai_config.get("timeout", 120))
+
+        listener = current_listener()
+        if listener:
+            return self._stream_content(url, payload, headers, timeout, listener)
+        response = requests.post(url, json=payload, headers=headers, timeout=timeout)
+        response.raise_for_status()
+        choice = response.json()["choices"][0]
+        return choice["message"].get("content"), choice.get("finish_reason")
+
+    def _holds_an_object(self, text: str) -> bool:
+        """True if the JSON object is complete, thus the limit cut only the text after it."""
+        return isinstance(self._pipeline._decode(self._pipeline._preprocess(text)), dict)
+
+    def _stream_content(self, url: str, payload: Dict[str, Any], headers: Dict[str, str], timeout: float, listener: OutputListener) -> tuple[str, str | None]:
+        """Same request, streamed: report progress to `listener`, return the answer
+        and its finish reason.
 
         `timeout` then limits each silence rather than the whole reply, so a slow
         model that is still writing is no longer cut off.
         """
         thinking = content = ""
+        finish_reason = None
         with requests.post(
             url, json={**payload, "stream": True}, headers=headers,
             timeout=timeout, stream=True,
@@ -103,11 +114,14 @@ class OllamaProvider:
             response.raise_for_status()
             # Bytes, decoded here: requests assumes Latin-1 for text/* without a charset.
             for line in response.iter_lines():
+                # Each line, also a keep-alive, starts the timeout again.
+                if time_is_over():
+                    raise RunTimeLimitReached()
                 if not line.startswith(b"data:"):
                     continue
                 data = line[len(b"data:"):].strip()
                 if data == b"[DONE]":
-                    return content
+                    return content, finish_reason
                 chunk = json.loads(data.decode("utf-8"))
                 if chunk.get("error"):
                     # The model failed after the 200 was already sent.
@@ -117,6 +131,7 @@ class OllamaProvider:
                     raise requests.exceptions.RequestException(f"LLM stream error: {code or 'no code'}")
                 if not chunk.get("choices"):
                     continue
+                finish_reason = chunk["choices"][0].get("finish_reason") or finish_reason
                 delta = chunk["choices"][0].get("delta") or {}
                 if delta.get("content"):
                     content += delta["content"]
@@ -201,20 +216,9 @@ class OllamaProvider:
         if self.ai_config.get("seed") is not None:
             payload["seed"] = int(self.ai_config["seed"])
 
-        url = f"{self.base_url}/chat/completions"
-        headers = {"Content-Type": "application/json"}
-        api_key = self.ai_config.get("api_key")
-        if api_key:
-            headers["Authorization"] = f"Bearer {api_key}"
-
         try:
-            response = requests.post(
-                url, json=payload, headers=headers,
-                timeout=self.ai_config.get("timeout", 120)
-            )
-            response.raise_for_status()
-            result = response.json()
-            return result["choices"][0]["message"]["content"].strip()
+            content, _ = self._ask(payload)
+            return content.strip()
         except Exception:
             # Self-correction failed — return original for caller to retry
             return broken_text

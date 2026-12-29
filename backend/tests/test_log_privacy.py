@@ -13,7 +13,6 @@ import pytest
 import requests
 import uvicorn
 from fastapi.testclient import TestClient
-from openexec.ai.client import AIClient
 from openexec.ai.ollama_provider import OllamaProvider
 
 from app import db
@@ -53,7 +52,7 @@ def test_a_run_prints_neither_the_question_nor_the_answer(
         return answer
 
     monkeypatch.setattr(OllamaProvider, "complete", complete)
-    monkeypatch.setattr(AIClient, "_self_correct", lambda self, *a, **k: answer)
+    monkeypatch.setattr(OllamaProvider, "_self_correct", lambda self, *a, **k: answer)
 
     response = client.post(
         "/decisions",

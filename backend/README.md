@@ -139,10 +139,15 @@ blocking `requests` calls with no interrupt handle, so a stop is only noticed
 |---|---|
 | Typical | 10–60s |
 | One provider timeout | up to ~120s |
-| Endpoint hanging through both retries, two calls in flight | ~12 min |
+| Endpoint that hangs, then a second call for the same step | ~4 min |
 
 The UI does not wait for any of this — the stop button aborts the local stream
 immediately, so the run stops looking live right away regardless.
+
+A run also ends at `OPENEXEC_MAX_RUN_MINUTES` (60 by default), but as a failure:
+`status="error"` and one `error_occurred` event. No model call starts after the
+limit, and a stream stops at its next line, so the run continues for one
+provider timeout at most (for a chunked stream). See `openexec/cancellation.py`.
 
 A stopped run keeps `status="stopped"` **and** whatever partial results it had
 produced. So **never infer completeness from field presence**: a decision can

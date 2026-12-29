@@ -13,9 +13,11 @@ from typing import Any
 from openexec.agents import DEFAULT_AGENTS, registry
 from openexec.ai.errors import error_label
 from openexec.ai.live_output import watch_output
+from openexec.cancellation import time_limit
 from openexec.orchestrator import Orchestrator, SimulationState
 from openexec.utils import extract_action_items, sanitize_prompt
 
+from app.config import get_settings
 from app.repositories import decisions as decisions_repo
 from app.services.orchestration_events import BackendEventSink
 from app.services.parent_context import parent_context
@@ -123,7 +125,9 @@ def run_deliberation(run_id: str, prompt: str, agents: list[str], team_mode_enab
                 orchestrator.set_event_store(sink)
                 orchestrator.initialize(state)
 
-                with watch_output(sink.publish_output):
+                # Starts here and not at submit time, so the queue does not count.
+                limit = time_limit(get_settings().max_run_minutes * 60)
+                with limit, watch_output(sink.publish_output):
                     final_results: dict[str, Any] = orchestrator.run()
                 action_items = extract_action_items(final_results)
                 if cancel_event.is_set():

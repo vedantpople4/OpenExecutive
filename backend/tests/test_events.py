@@ -154,6 +154,15 @@ def test_stream_ends_when_the_run_finished_before_the_replay(monkeypatch):
     assert event_bus._subscribers.get(run_id) in (None, [])
 
 
+async def _first_chunk(chunks: list[str]) -> None:
+    """Wait for the first keepalive. A fixed wait can end before a slow computer
+    completes the first database read of the stream."""
+    for _ in range(500):
+        if chunks:
+            return
+        await asyncio.sleep(0.01)
+
+
 def test_event_stream_emits_keepalive_while_the_tail_is_silent(client, monkeypatch):
     """A live tail that goes quiet still has to put bytes on the wire.
 
@@ -177,8 +186,7 @@ def test_event_stream_emits_keepalive_while_the_tail_is_silent(client, monkeypat
                 chunks.append(chunk)
 
         consumer = asyncio.create_task(consume())
-        # Several heartbeat intervals with nothing published.
-        await asyncio.sleep(0.05)
+        await _first_chunk(chunks)
         event_bus.publish(run_id, {"type": "synthesis_completed", "event_id": "e1"})
 
         await asyncio.wait_for(consumer, timeout=1)
@@ -209,7 +217,7 @@ def test_keepalive_frames_are_not_data_events(client, monkeypatch):
                 chunks.append(chunk)
 
         consumer = asyncio.create_task(consume())
-        await asyncio.sleep(0.05)
+        await _first_chunk(chunks)
         event_bus.publish(run_id, {"type": "error_occurred", "event_id": "e1"})
         await asyncio.wait_for(consumer, timeout=1)
         return chunks
