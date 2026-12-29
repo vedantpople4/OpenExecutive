@@ -8,7 +8,7 @@ interface AgentAlignmentChartProps {
 
 export function AgentAlignmentChart({ alignment }: AgentAlignmentChartProps) {
   const entries = Object.entries(alignment)
-  if (entries.length === 0) return <p className="agent-alignment-chart__empty">No data yet.</p>
+  if (entries.length === 0) return <p className="agent-alignment-chart__empty">No alignment scores yet.</p>
 
   return (
     <div className="agent-alignment-chart">

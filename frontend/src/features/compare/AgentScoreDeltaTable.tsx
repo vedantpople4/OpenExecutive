@@ -6,11 +6,14 @@ interface AgentScoreDeltaTableProps {
   scores: AgentScoreDelta[]
 }
 
-function formatScore(score: number | null): string {
+function formatScore(score: number | null, noAnswer?: boolean): string {
+  if (noAnswer) return 'No answer'
   return score === null ? 'None' : `${Math.round(score * 100)}%`
 }
 
 export function AgentScoreDeltaTable({ scores }: AgentScoreDeltaTableProps) {
+  if (scores.length === 0) return <p className="agent-score-delta-table__empty">No alignment scores to compare.</p>
+
   return (
     <table className="agent-score-delta-table">
       <thead>
@@ -27,8 +30,8 @@ export function AgentScoreDeltaTable({ scores }: AgentScoreDeltaTableProps) {
             <td>
               <RoleBadge name={score.agent} />
             </td>
-            <td>{formatScore(score.old)}</td>
-            <td>{formatScore(score.new)}</td>
+            <td>{formatScore(score.old, score.old_no_answer)}</td>
+            <td>{formatScore(score.new, score.new_no_answer)}</td>
             <td
               className={
                 score.delta === null

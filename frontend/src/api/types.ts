@@ -211,6 +211,9 @@ export interface AgentScoreDelta {
   old: number | null
   new: number | null
   delta: number | null
+  // True when the score is null because the model did not answer.
+  old_no_answer?: boolean
+  new_no_answer?: boolean
 }
 
 export interface CompareResult {
