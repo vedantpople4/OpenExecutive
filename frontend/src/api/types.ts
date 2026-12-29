@@ -27,7 +27,7 @@ export interface AgentReport {
   key_findings: string[]
   recommendations: string[]
   risks: string[]
-  alignment_score: number // 0.0-1.0
+  alignment_score: number | null // 0.0-1.0, or null when the agent gave no score. Read it with realScore.
   round_number: number // 0 = Phase-2 blind report, 1-5+ = deliberation round
   is_fallback: boolean // LLM failure stub - must render visibly
 
