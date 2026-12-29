@@ -260,11 +260,31 @@ class TestFeedback:
         assert "No performance data yet" in invoke("performance")
 
     @pytest.mark.parametrize("extra, message", [
-        (["-r", "4"], "Both --rating and --outcome required"),
+        (["-r", "4"], "Use --agent, --rating and --outcome together"),
         (["-r", "6", "-o", "x"], "between 1 and 5")])
     def test_invalid_rating_is_not_recorded(self, extra, message):
         assert message in self.rate(*extra, code=1)
         assert cli.feedback_system.feedback_log == []
+
+    @pytest.mark.parametrize("name", ["cfoo", "cfo,cto", " "])
+    def test_unknown_agent_is_not_recorded(self, name):
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        out = invoke("feedback", decision, "-a", name, "-r", "5", "-o", "ok", code=1)
+        assert f"Invalid agent name(s): {name.strip()}" in out
+        assert "Valid agents:" in out and "risk_analyst" in out
+        assert cli.feedback_system.feedback_log == []
+
+    @pytest.mark.parametrize("name", ["CFO", " cfo ", "risk_analyst"])
+    def test_agent_names_are_the_same_as_in_run(self, name):
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        invoke("feedback", decision, "-a", name, "-r", "5", "-o", "ok")
+        entry, = cli.feedback_system.feedback_log
+        assert entry["agent"] == name.strip().lower()
+
+    @pytest.mark.parametrize("args", [["-r", "5", "-o", "ok"], ["-a", "", "-r", "5", "-o", "ok"]])
+    def test_a_rating_without_an_agent_is_refused(self, args):
+        decision = cli.memory_system.store_conversation(PROMPT, results())
+        assert "Use --agent, --rating and --outcome together" in invoke("feedback", decision, *args, code=1)
 
     def test_interactive_rating(self):
         decision = cli.memory_system.store_conversation(PROMPT, results())
@@ -499,7 +519,7 @@ class TestRun:
         (sandbox / "data" / ".hidden").write_text("no")
         (sandbox / "data" / "bad.bin").write_bytes(b"\xff\xfe\xff")
         out = invoke("run", PROMPT, "--agents", "ceo,cfo", "-a", "budget = 1M", "-w", "cfo=0.5",
-                     "--research-mix", "web=0.7,junk,kb=0.3", "--seed", "7",
+                     "--research-mix", "web=7,kb=3", "--seed", "7",
                      "--temperature", "0", "--teams")
         state, = simulation.states
         assert state.active_agents == ["ceo", "cfo"]
@@ -509,7 +529,7 @@ class TestRun:
         assert "Could not read bad.bin" in out
         assert state.research_cfg["enabled"] is True
         assert (state.research_cfg["web_search_weight"],
-                state.research_cfg["knowledge_base_weight"]) == (0.7, 0.3)
+                state.research_cfg["knowledge_base_weight"]) == (7, 3)
         assert AIClient.runtime_overrides == {"seed": 7, "temperature_override": 0.0}
         assert simulation.teams == [True]
 
@@ -520,9 +540,21 @@ class TestRun:
         (["-w", "cfo"], "Invalid --weight value: 'cfo'"),
         (["-a", "foo", "--dry-run"], "Invalid --assume value"),
         (["--research-mix", "web=x"], "Invalid research-mix value"),
+        (["--research-mix", "web=-1"], "Invalid research-mix value"),
+        (["--research-mix", "web=nan"], "Invalid research-mix value"),
+        (["--research-mix", "web=inf"], "Invalid research-mix value"),
+        (["--research-mix", "web=0,kb=0"], "must be more than 0"),
+        (["--research-mix", "web=0.7,junk"], "Invalid --research-mix value: 'junk'"),
+        (["--research-mix", ""], "Invalid --research-mix value: ''"),
+        (["--research-mix", "junk", "--dry-run"], "Invalid --research-mix value"),
         (["--research-mix", "tv=1"], "Invalid research-mix key")])
     def test_invalid_options_stop_before_the_simulation(self, simulation, args, message):
         assert message in invoke("run", PROMPT, *args, code=1)
+        assert simulation.states == []
+
+    @pytest.mark.parametrize("args", [["-d", "missing"], ["--temperature", "-1"]])
+    def test_option_values_out_of_range_stop_before_the_simulation(self, simulation, args):
+        assert "Invalid value for" in invoke("run", PROMPT, *args, code=2)
         assert simulation.states == []
 
     def test_weights_come_from_feedback_after_three_ratings(self, simulation):

@@ -243,8 +243,13 @@ def parse_active_agents(agents: Optional[str]) -> List[str]:
     """
     if not agents:
         return list(DEFAULT_AGENTS)
+    return check_agent_names(agents.split(","))
+
+
+def check_agent_names(names: List[str]) -> List[str]:
+    """Return the names in the form that the registry uses, or exit if one is unknown."""
     from openexec.agents import TEAM_STRUCTURE
-    requested = [a.strip().lower() for a in agents.split(",")]
+    requested = [a.strip().lower() for a in names]
     valid_agents = set(DEFAULT_AGENTS) | {m for members in TEAM_STRUCTURE.values() for m in members}
     invalid = [a for a in requested if a not in valid_agents]
     if invalid:
@@ -297,9 +302,10 @@ def run(
         "--html",
         help="Also write a standalone board-ready HTML report"
     ),
-    data_dir: Optional[str] = typer.Option(
+    data_dir: Optional[Path] = typer.Option(
         None,
         "-d", "--data-dir",
+        exists=True, file_okay=False,
         help="Data directory path (default: from config)"
     ),
     assume: Optional[List[str]] = typer.Option(
@@ -350,6 +356,7 @@ def run(
     temperature: Optional[float] = typer.Option(
         None,
         "--temperature",
+        min=0,
         help="Override sampling temperature for every agent call (e.g. 0.0 for max determinism)"
     ),
     verbose: bool = typer.Option(
@@ -410,7 +417,7 @@ def _run_simulation(
     summary: Optional[str] = None,
     export: Optional[str] = None,
     html: bool = False,
-    data_dir: Optional[str] = None,
+    data_dir: Optional[Path] = None,
     assume: Optional[List[str]] = None,
     weight: Optional[List[str]] = None,
     no_memory: bool = False,
@@ -454,7 +461,9 @@ def _run_simulation(
         console.print("ERROR: Prompt was empty after sanitization")
         raise typer.Exit(1)
 
-    for option, example, items in (("--assume", "growth=5%", assume), ("--weight", "cfo=0.5", weight)):
+    for option, example, items in (
+            ("--assume", "growth=5%", assume), ("--weight", "cfo=0.5", weight),
+            ("--research-mix", "web=0.7,kb=0.3", None if research_mix is None else research_mix.split(","))):
         for item in items or []:
             key, equals, _ = item.partition("=")
             if not equals or not key.strip():
@@ -629,14 +638,14 @@ def _run_simulation(
         research_cfg["enabled"] = True
     if research_mix:
         for item in research_mix.split(","):
-            if "=" not in item:
-                continue
             key, value = item.split("=", 1)
             key = key.strip().lower()
             try:
                 weight_val = float(value.strip())
+                if not 0 <= weight_val < float("inf"):  # Also false for "nan".
+                    raise ValueError
             except ValueError:
-                console.print(f"ERROR: Invalid research-mix value: {item}")
+                console.print(f"ERROR: Invalid research-mix value: {item}. Use a number that is 0 or more.")
                 sys.exit(1)
             if key == "web":
                 research_cfg["web_search_weight"] = weight_val
@@ -645,6 +654,9 @@ def _run_simulation(
             else:
                 console.print(f"ERROR: Invalid research-mix key '{key}'. Use 'web' or 'kb'.")
                 sys.exit(1)
+        if not any(research_cfg.get(k, 0.5) for k in ("web_search_weight", "knowledge_base_weight")):
+            console.print("ERROR: Invalid research-mix: the web weight or the kb weight must be more than 0.")
+            sys.exit(1)
         research_cfg["enabled"] = True
     state.research_cfg = research_cfg
     if research_cfg.get("enabled"):
@@ -1087,7 +1099,7 @@ def performance(
 @app.command()
 def feedback(
     decision_id: str = typer.Argument(..., help="Memory ID, timestamp, or 1-based index of the decision"),
-    agent: Optional[str] = typer.Option(None, "-a", "--agent", help="Agent to rate"),
+    agent: Optional[str] = typer.Option(None, "-a", "--agent", help="Agent to rate (a name that 'run --agents' accepts)"),
     rating: Optional[int] = typer.Option(None, "-r", "--rating", help="Rating 1-5"),
     outcome: Optional[str] = typer.Option(None, "-o", "--outcome", help="What happened?")
 ):
@@ -1095,14 +1107,15 @@ def feedback(
     Provide feedback on a decision's outcome.
 
     Pass --agent, --rating and --outcome to record a single rating directly.
-    Omit --agent to walk through every agent's recommendations interactively.
+    Omit all three to walk through every agent's recommendations interactively.
     """
     conv = find_decision(decision_id)
 
-    if agent:
-        if rating is None or not outcome:
-            console.print("ERROR: Both --rating and --outcome required when using --agent")
+    if any(option is not None for option in (agent, rating, outcome)):
+        if not agent or rating is None or not outcome:
+            console.print("ERROR: Use --agent, --rating and --outcome together")
             raise typer.Exit(1)
+        agent, = check_agent_names([agent])
         if not 1 <= rating <= 5:
             console.print("ERROR: --rating must be between 1 and 5")
             raise typer.Exit(1)
