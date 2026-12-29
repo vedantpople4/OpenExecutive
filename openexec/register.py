@@ -10,6 +10,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any, Dict, List
 
+from openexec.utils import real_score
+
 
 def build_register(log_dir: str = "decisions") -> Dict[str, Any]:
     """Aggregate every stored decision record into a register summary.
@@ -85,7 +87,7 @@ def _agent_alignment(records: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]
     for r in records:
         reports = r["record"].get("results", {}).get("agent_reports", {})
         for agent, report in reports.items():
-            score = report.get("alignment_score")
+            score = real_score(report)
             if score is not None:
                 per_agent.setdefault(agent, []).append(score)
     stats = {}

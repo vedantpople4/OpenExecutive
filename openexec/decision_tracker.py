@@ -11,7 +11,7 @@ from itertools import count
 from pathlib import Path
 from typing import Dict, Any, List
 
-from openexec.utils import store_lock, write_json
+from openexec.utils import real_score, store_lock, write_json
 
 
 class DecisionTracker:
@@ -93,7 +93,7 @@ class DecisionTracker:
         for agent_name, report in agent_reports.items():
             agent_summaries[agent_name] = {
                 "title": report.get("title", ""),
-                "alignment_score": report.get("alignment_score", 0),
+                "alignment_score": real_score(report),
                 "key_findings": report.get("key_findings", [])[:2],  # Top 2 findings
                 "is_fallback": report.get("is_fallback", False),
             }
