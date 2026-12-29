@@ -1,6 +1,7 @@
 import type { BoardDecision } from '../../api/types'
 
-export const NO_BOARD_DECISION_MESSAGE = 'No board decision was recorded for this run.'
+export const NO_BOARD_DECISION_MESSAGE =
+  'The board did not record a decision for this question. Read the discussion above.'
 
 export function hasBoardDecision(decision: BoardDecision | null | undefined): boolean {
   return decision != null && Object.keys(decision).length > 0

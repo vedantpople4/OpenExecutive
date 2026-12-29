@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { NO_BOARD_DECISION_MESSAGE } from './boardDecision'
 import { projectEventsToCards } from './projectEventsToCards'
 import { buildMockTimeline } from '../../api/mock/timeline'
 import type { BoardDecision, DeliberationEvent } from '../../api/types'
@@ -183,7 +184,7 @@ describe('projectEventsToCards — team analysis phase', () => {
     expect(cards.at(-1)).toMatchObject({
       kind: 'error',
       variant: 'stopped',
-      message: 'No board decision was recorded for this run.',
+      message: NO_BOARD_DECISION_MESSAGE,
     })
   })
 

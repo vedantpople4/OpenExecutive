@@ -7,6 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { ChatPage } from './ChatPage'
 import { HistorySection } from '../sidebar/HistorySection'
 import { useRunStore } from '../../stores/useRunStore'
+import { ApiError } from '../../api/client'
 import { registerRun } from '../../api/mock/runsRegistry'
 import { followUpDecisionDetail, mockDecisionDetails } from '../../api/mock/decisions'
 
@@ -99,7 +100,7 @@ describe('ChatPage, a follow-up', () => {
     openFollowUp('follow-up-failed', 'error')
 
     fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
-    await screen.findByText(/Failed to fetch/)
+    await screen.findByText(/Couldn't start this deliberation/)
     fireEvent.click(screen.getAllByRole('button', { name: 'Try again' }).at(-1)!)
 
     await vi.waitFor(() => expect(submitPromptMock).toHaveBeenCalledTimes(2))
@@ -125,7 +126,7 @@ describe('ChatPage, a follow-up', () => {
     )
     fireEvent.change(screen.getByRole('textbox', { name: 'Your question' }), { target: { value: 'Unrelated?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Ask the board' }))
-    await screen.findByText(/Failed to fetch/)
+    await screen.findByText(/Couldn't start this deliberation/)
 
     fireEvent.click(screen.getByRole('link', { name: 'history' }))
     await screen.findByText('No answer')
@@ -182,8 +183,30 @@ describe('ChatPage, a new question', () => {
     await submit('will not reach the server')
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      "Couldn't start this deliberation: Failed to fetch",
+      "Couldn't start this deliberation. Check your connection and try again.",
     )
+  })
+
+  it('shows why the server refused the question, and keeps the question', async () => {
+    const reason = 'You have reached the limit of 20 deliberations in 24 hours. Try again later.'
+    submitPromptMock.mockRejectedValue(new ApiError(reason, 429))
+    renderNewDecisionPage()
+
+    await submit('Should we expand?')
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(`Couldn't start this deliberation: ${reason}`)
+    expect(screen.getByRole('heading', { name: 'Should we expand?' })).toBeInTheDocument()
+  })
+
+  it('keeps the question and its button when a new try does not help yet', async () => {
+    const runId = 'run-needs-the-operator'
+    const message = 'A new try will not help until the site operator corrects the problem.'
+    mockDecisionDetails[runId] = { ...followUpDecisionDetail, runId, status: 'error', error_message: message }
+    renderChatPageAt(runId)
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(message)
+    expect(screen.getByRole('heading', { name: followUpDecisionDetail.prompt })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeEnabled()
   })
 
   it('lets the user retry, and clears the failure once the retry gets through', async () => {

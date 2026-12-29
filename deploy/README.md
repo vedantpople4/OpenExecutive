@@ -363,9 +363,9 @@ database.
   | The AI client did not start | Make sure that the file exists and is correct JSON |
 
   The settings are in `/etc/openexec/settings.json`. After you change them, start the API
-  again. For all other causes, the message
-  tells the user to try again in a few minutes. Some providers send 429 when the account
-  has no credit. If 429 continues, examine the account.
+  again. For all other causes, the message tells the user to try again in a few minutes.
+  Some providers send 429 when the account has no credit. If 429 continues, examine the
+  account.
 - `The model reached its output limit before it completed the answer` means that the
   provider cut the reply (`finish_reason: "length"`). The run uses a placeholder report
   and not the incomplete one. Increase `max_tokens` in `/etc/openexec/settings.json`,
