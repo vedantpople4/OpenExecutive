@@ -10,7 +10,7 @@ from openexec.events import (
     SpecialistReportGenerated, AgentSpeaking
 )
 from dataclasses import dataclass, field
-from typing import Any, Dict
+from typing import Any, Dict, Iterable
 import uuid
 
 
@@ -46,13 +46,32 @@ class SimulationState:
 
 
 class ModelDidNotAnswer(Exception):
-    """Every report is a placeholder. The user sees this message."""
+    """Every report is a placeholder. The user sees this message. `causes` is for the operator."""
 
-    def __init__(self) -> None:
+    def __init__(self, reports: Iterable[AgentReport]) -> None:
+        failures = [report.reasoning for report in reports]
+        self.causes = list(dict.fromkeys(
+            failure["failure_cause"] for failure in failures if failure.get("failure_cause")))
+        # One cause that can go away is sufficient: the board needs only one real report.
+        can_help = any(failure.get("retry_can_help", True) for failure in failures)
         super().__init__(
             "The AI model did not give a usable answer, so the board made no decision. "
-            "Try again in a few minutes."
+            + ("Try again in a few minutes." if can_help else
+               "A new try will not help until the site operator corrects the problem. "
+               "Your question stays in your list of decisions.")
         )
+
+
+UNEXPECTED_ERROR_MESSAGE = (
+    "The server had an error, so the board made no decision. Try again in a few minutes."
+)
+
+# The text of any other error can quote the question or the provider.
+ERRORS_FOR_THE_USER = (ModelDidNotAnswer, RunTimeLimitReached)
+
+
+def message_for_the_user(error: Exception) -> str:
+    return str(error) if isinstance(error, ERRORS_FOR_THE_USER) else UNEXPECTED_ERROR_MESSAGE
 
 
 class Orchestrator:
@@ -589,7 +608,7 @@ class Orchestrator:
             reports = self.state.agent_outputs.values()
             if reports and not is_cancelled(self.state) and all(r.is_fallback for r in reports):
                 # Each later phase waits for the same retries.
-                raise ModelDidNotAnswer()
+                raise ModelDidNotAnswer(reports)
             if getattr(self, 'teams_enabled', False) and not is_cancelled(self.state):
                 self.run_team_deliberation()
             if not is_cancelled(self.state):
@@ -611,7 +630,7 @@ class Orchestrator:
             self._emit_event(ErrorOccurred(
                 event_id=str(uuid.uuid4()),
                 aggregate_id=self.state.simulation_id if self.state else "",
-                error_message=str(e),
+                error_message=message_for_the_user(e),
                 phase=self.state.phase if self.state else "unknown"
             ))
             raise

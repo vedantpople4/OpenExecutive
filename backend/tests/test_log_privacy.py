@@ -108,7 +108,7 @@ def test_an_unexpected_error_logs_its_type_and_place_and_shows_no_text(
     log = server_log.getvalue()
     assert re.search(rf"^\d{{4}}-\S+ \S+ INFO \S+: Run {run_id} started$", log, re.M)
     assert re.search(rf"^\d{{4}}-\S+ \S+ ERROR \S+: Run {run_id} failed: ValueError$", log, re.M)
-    assert "in run_inception" in log
+    assert "in fail\n" in log
     assert SECRET not in log
     detail = client.get(f"/decisions/{run_id}").json()
     events = client.get(f"/decisions/{run_id}/events").text

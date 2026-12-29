@@ -527,10 +527,10 @@ class TestRun:
 
         monkeypatch.setattr(AIClient, "complete_json_with_retry", fail)
 
-        out = invoke("run", PROMPT, code=1)
+        out = " ".join(invoke("run", PROMPT, code=1).split())
 
-        assert out.count("reached its output limit") == 1
-        assert "that it can use (ValueError)" in out
+        assert out.count("Cause: The model reached its output limit") == 1
+        assert out.count("Cause:") == 2 and "that it can use (ValueError)" in out
         assert "Next step:" in out and "SECRET" not in out
 
     @pytest.mark.parametrize("error, code", [(KeyboardInterrupt(), 130), (ValueError("broken"), 1)])

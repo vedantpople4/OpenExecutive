@@ -56,7 +56,7 @@ CUT_REPLY = b'data: {"choices": [{"delta": {"content": "{"}, "finish_reason": "l
     (401, b"provider text", ASK_THE_OPERATOR, "HTTP status 401."),
     (500, b"provider text", TRY_AGAIN, "HTTP status 500."),
     (200, CUT_REPLY, ASK_THE_OPERATOR, 'Increase "max_tokens" in the settings file.'),
-])
+], ids=["key refused", "server error", "output limit"])
 def test_the_user_gets_advice_and_the_log_gets_the_cause(
     client, monkeypatch, fresh_agents, caplog, status, body, message, cause
 ):
