@@ -343,13 +343,29 @@ database.
 
 - When a page shows "Request ID: ...", search the log for that ID. The traceback
   comes after it. uvicorn then writes the same traceback again, without the ID.
-- `Run <id> failed: <type>` is a failed deliberation. The `data` column of its row in
-  `decisions` holds the full message.
+- `Run <id> failed: <type>` is a failed deliberation. For an error that OpenExec does not
+  expect, a traceback comes after it, without the text of the error. The row in
+  `decisions` holds only the message that the user sees.
 - `RuntimeError <- HTTPError 401` in the output of a run is an error from the model
   provider. The run continues with a placeholder report for each missing answer. If
-  the model answered no executive in the analysis phase, the run stops there, and the
-  log shows `Run <id> failed: ModelDidNotAnswer`. If it answered at least one, the
-  status is `completed`.
+  the model answered no executive in the analysis phase, the run stops there. If it
+  answered at least one, the status is `completed`.
+- `Run <id> failed: ModelDidNotAnswer: <causes>` means that the model answered no
+  executive. The user does not see the causes. If each cause is in this table, the
+  message to the user says that a new try does not help until you correct it.
+
+  | Cause | Correction |
+  |---|---|
+  | HTTP status 401 or 403 | Correct `api_key`, or its permissions at the provider |
+  | HTTP status 402 | Add credit at the provider |
+  | HTTP status 404 | Correct `model` or `base_url` |
+  | The model reached its output limit | Increase `max_tokens` (see below) |
+  | The AI client did not start | Make sure that the file exists and is correct JSON |
+
+  The settings are in `/etc/openexec/settings.json`. After you change them, start the API
+  again. For all other causes, the message
+  tells the user to try again in a few minutes. Some providers send 429 when the account
+  has no credit. If 429 continues, examine the account.
 - `The model reached its output limit before it completed the answer` means that the
   provider cut the reply (`finish_reason: "length"`). The run uses a placeholder report
   and not the incomplete one. Increase `max_tokens` in `/etc/openexec/settings.json`,
