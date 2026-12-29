@@ -8,6 +8,10 @@ from app.services import event_bus, orchestration
 from tests.test_decisions import _submit
 
 
+def _signed_in() -> None:
+    """The session check of a stream whose session continues."""
+
+
 def _sse_data_lines(body: str) -> list[dict]:
     return [
         json.loads(line[len("data: ") :])
@@ -75,7 +79,7 @@ def test_event_stream_tails_live_events_until_terminal(client):
         received: list[dict] = []
 
         async def consume() -> None:
-            async for chunk in event_stream(run_id, is_running=True):
+            async for chunk in event_stream(run_id, True, _signed_in):
                 received.append(json.loads(chunk[len("data: ") :]))
 
         consumer = asyncio.create_task(consume())
@@ -112,7 +116,7 @@ def test_event_published_during_replay_is_not_lost(monkeypatch):
     )
 
     async def scenario() -> list[str]:
-        stream = event_stream(run_id, is_running=True)
+        stream = event_stream(run_id, True, _signed_in)
         chunks = [await anext(stream)]
         # e1 is also queued live, as when it lands between subscribe and read.
         event_bus.publish(run_id, {"type": "inception_started", "event_id": "e1"})
@@ -141,7 +145,7 @@ def test_stream_ends_when_the_run_finished_before_the_replay(monkeypatch):
 
     async def scenario() -> list[str]:
         async def drain() -> list[str]:
-            return [chunk async for chunk in event_stream(run_id, is_running=True)]
+            return [chunk async for chunk in event_stream(run_id, True, _signed_in)]
 
         return await asyncio.wait_for(drain(), timeout=1)
 
@@ -169,7 +173,7 @@ def test_event_stream_emits_keepalive_while_the_tail_is_silent(client, monkeypat
         chunks: list[str] = []
 
         async def consume() -> None:
-            async for chunk in event_stream(run_id, is_running=True):
+            async for chunk in event_stream(run_id, True, _signed_in):
                 chunks.append(chunk)
 
         consumer = asyncio.create_task(consume())
@@ -201,7 +205,7 @@ def test_keepalive_frames_are_not_data_events(client, monkeypatch):
         chunks: list[str] = []
 
         async def consume() -> None:
-            async for chunk in event_stream(run_id, is_running=True):
+            async for chunk in event_stream(run_id, True, _signed_in):
                 chunks.append(chunk)
 
         consumer = asyncio.create_task(consume())

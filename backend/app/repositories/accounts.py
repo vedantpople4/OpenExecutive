@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from psycopg.errors import UndefinedTable
+
 from app.db import connection
 
 # Any constant works; it only has to be the same for every caller. Taken by
@@ -22,6 +24,36 @@ class AccountsUnavailable(Exception):
     """This database has no Supabase Auth tables, as in CI and local Postgres."""
 
 
+class SessionsHidden(Exception):
+    """Row level security hides auth.sessions from this database role."""
+
+
+def session_is_live(session_id: str | None) -> bool:
+    """True while Supabase keeps this session. It deletes the row when the user
+    signs out, changes the password on another device, or deletes the account.
+
+    One query on the primary key, because every signed-in request makes it.
+    """
+    try:
+        with connection() as conn:
+            row = conn.execute(
+                """
+                SELECT EXISTS (
+                    SELECT 1 FROM auth.sessions
+                    WHERE id = %s::uuid AND (not_after IS NULL OR not_after > now())
+                ) AS live, row_security_active('auth.sessions') AS hidden
+                """,
+                (session_id,),
+            ).fetchone()
+    except UndefinedTable:
+        # No Supabase Auth in this database, as in CI and local Postgres.
+        return True
+    if row["hidden"]:
+        # Without this, every session would look ended and the log would not say why.
+        raise SessionsHidden
+    return row["live"]
+
+
 def lock_accounts(conn: Any) -> None:
     """Held until the transaction ends."""
     conn.execute("SELECT pg_advisory_xact_lock(%s)", (_ACCOUNT_LOCK,))
@@ -32,8 +64,8 @@ def _has_auth_users(conn: Any) -> bool:
 
 
 def account_is_gone(conn: Any, user_id: str) -> bool:
-    """True when Supabase no longer knows this user. A session cookie outlives
-    the account by up to eight hours on any other device."""
+    """True when Supabase no longer knows this user. The session check at the start
+    of a request does not hold the account lock, so a deletion can come after it."""
     if not _has_auth_users(conn):
         return False
     row = conn.execute("SELECT 1 FROM auth.users WHERE id = %s::uuid", (user_id,)).fetchone()

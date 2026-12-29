@@ -25,9 +25,10 @@ describe('createBackendSession', () => {
   it('rejects when the backend refuses the token', async () => {
     vi.mocked(fetch).mockResolvedValue(new Response(null, { status: 401 }))
 
-    await expect(createBackendSession('a-bad-jwt')).rejects.toThrow(
-      'Could not start a session with the server.',
-    )
+    await expect(createBackendSession('a-bad-jwt')).rejects.toMatchObject({
+      message: 'Could not start a session with the server.',
+      status: 401,
+    })
   })
 })
 

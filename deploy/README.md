@@ -200,6 +200,17 @@ in **Redirect URLs** (see below), also when you do not use GitHub sign-in.
 `auth.users` through `DATABASE_URL`, so that role must be able to delete from
 it. The `postgres` role can.
 
+**The session check** needs no extra key. On every signed-in request, the API looks for
+the session in Supabase's `auth.sessions`, so a sign-out ends every device. The
+`DATABASE_URL` role must have `SELECT` on that table, and row level security must not
+apply to the role. The `postgres` role has both. To check a different role:
+
+```bash
+docker run --rm --env-file .env postgres:17 sh -c "psql \"\$DATABASE_URL\" -Atc \
+  \"select has_table_privilege('auth.sessions', 'select'), row_security_active('auth.sessions')\""
+# -> t|f
+```
+
 **GitHub sign-in** needs three more settings, none of which live in `.env`:
 
 - Supabase -> Authentication -> URL Configuration -> **Redirect URLs**: add
@@ -326,6 +337,10 @@ database.
 - The API and web logs must not contain a question, answer, email, token or search
   text, because they stay after a user deletes a decision. Keep this rule when you add
   a log line.
+- `Session check failed: <type>` means that the API could not read `auth.sessions`, and
+  every signed-in request gets a 503. `InsufficientPrivilege` or `SessionsHidden` is a
+  permission of the database role (see step 7). `PoolTimeout` or `OperationalError` is a
+  database that does not answer.
 
 Each container keeps at most 50 MB of logs. An update replaces the container and
 deletes its logs. If you need them, save them first:

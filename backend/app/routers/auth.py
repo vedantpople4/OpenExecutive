@@ -46,7 +46,11 @@ def create_session(payload: SessionRequest, response: Response) -> dict[str, boo
     if not user_id:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-    auth.set_session_cookie(response, user_id)
+    # Supabase does not cancel an access token at sign-out, so it can outlive its
+    # session by up to an hour.
+    session_id = claims.get("session_id")
+    auth.require_live_session(session_id)
+    auth.set_session_cookie(response, user_id, session_id)
     return {"ok": True}
 
 

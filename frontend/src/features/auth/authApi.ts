@@ -1,4 +1,4 @@
-import { API_BASE_URL } from '../../api/client'
+import { API_BASE_URL, ApiError } from '../../api/client'
 
 /** Exchanges a freshly-verified Supabase access token for the backend's own HttpOnly session
  * cookie (POST /auth/session, see backend/app/routers/auth.py). Everything downstream —
@@ -17,7 +17,7 @@ export async function createBackendSession(accessToken: string): Promise<void> {
     body: JSON.stringify({ access_token: accessToken }),
   })
   if (!response.ok) {
-    throw new Error('Could not start a session with the server.')
+    throw new ApiError('Could not start a session with the server.', response.status)
   }
 }
 
@@ -35,7 +35,6 @@ export function deleteBackendAccount(): Promise<void> {
 }
 
 async function sendDelete(path: string, failureMessage: string): Promise<void> {
-  const failure = new Error(failureMessage)
   let response: Response
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
@@ -43,7 +42,7 @@ async function sendDelete(path: string, failureMessage: string): Promise<void> {
       credentials: 'include',
     })
   } catch {
-    throw failure
+    throw new Error(failureMessage)
   }
-  if (!response.ok) throw failure
+  if (!response.ok) throw new ApiError(failureMessage, response.status)
 }

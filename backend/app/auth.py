@@ -16,12 +16,18 @@ Nothing in this module logs a token, a cookie value, or a decoded claim set.
 
 from __future__ import annotations
 
+import logging
+
 import jwt
+import psycopg
 from fastapi import HTTPException, Request, Response
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 from jwt import PyJWKClient
 
 from app.config import get_settings
+from app.repositories import accounts
+
+logger = logging.getLogger(__name__)
 
 # The only algorithms this process will verify, checked before any key is
 # fetched. Supabase is on asymmetric signing keys, so a token arriving as HS256
@@ -32,10 +38,10 @@ ALLOWED_ALGORITHMS = ["ES256"]
 EXPECTED_AUDIENCE = "authenticated"
 
 # Longer than Supabase's one-hour access token, so a single missed refresh or a
-# deliberation that streams for many minutes does not 401 mid-flight. Short
-# enough that a stolen cookie dies within the working day -- which is the only
-# bound there is, since nothing revokes an issued cookie yet (tracked as open
-# work, not silently accepted: see the PR description).
+# deliberation that streams for many minutes does not 401 mid-flight. A cookie
+# stops earlier when its Supabase session ends (require_live_session). This age
+# is the only limit for a session that Supabase ends without a change to its row,
+# such as a time-box, an inactivity timeout or a reused refresh token.
 SESSION_TTL_SECONDS = 8 * 60 * 60
 
 _settings = get_settings()
@@ -46,8 +52,10 @@ _settings = get_settings()
 jwk_client = PyJWKClient(_settings.supabase_jwks_url, cache_keys=True)
 
 # Salted so this signer's output can never be replayed against a different
-# itsdangerous signer that happens to share the secret.
-_serializer = URLSafeTimedSerializer(_settings.session_secret, salt="openexec.session")
+# itsdangerous signer that happens to share the secret. The salt changed when the
+# session ID became part of the cookie: an older cookie names no session, so
+# nothing could end it, and it must not pass.
+_serializer = URLSafeTimedSerializer(_settings.session_secret, salt="openexec.session.v2")
 
 
 def verify_supabase_jwt(token: str) -> dict:
@@ -75,10 +83,10 @@ def verify_supabase_jwt(token: str) -> dict:
 _COOKIE_POLICY = {"httponly": True, "secure": True, "samesite": "strict", "path": "/"}
 
 
-def set_session_cookie(response: Response, user_id: str) -> None:
+def set_session_cookie(response: Response, user_id: str, session_id: str | None) -> None:
     response.set_cookie(
         key=get_settings().session_cookie_name,
-        value=_serializer.dumps(user_id),
+        value=_serializer.dumps([user_id, session_id]),
         max_age=SESSION_TTL_SECONDS,
         **_COOKIE_POLICY,
     )
@@ -86,6 +94,25 @@ def set_session_cookie(response: Response, user_id: str) -> None:
 
 def clear_session_cookie(response: Response) -> None:
     response.delete_cookie(key=get_settings().session_cookie_name, **_COOKIE_POLICY)
+
+
+def require_live_session(session_id: str | None) -> None:
+    """Raise 401 if Supabase ended this session, or 503 if that is not known.
+
+    Not a 401 when the check fails, because the browser would then sign every
+    user out over a database fault.
+    """
+    try:
+        live = accounts.session_is_live(session_id)
+    except (psycopg.Error, accounts.SessionsHidden) as exc:
+        # The type only. A Postgres message can quote the session ID.
+        logger.error(
+            "Session check failed: %s. See the session check in deploy/README.md.",
+            type(exc).__name__,
+        )
+        raise HTTPException(status_code=503, detail="Could not check your session.") from exc
+    if not live:
+        raise HTTPException(status_code=401, detail="Not authenticated")
 
 
 def get_current_user(request: Request) -> str:
@@ -96,9 +123,10 @@ def get_current_user(request: Request) -> str:
     try:
         # max_age here, not just the cookie's: a client controls what it sends
         # back, so the server-side age check is the one that binds.
-        user_id: str = _serializer.loads(raw, max_age=SESSION_TTL_SECONDS)
+        user_id, session_id = _serializer.loads(raw, max_age=SESSION_TTL_SECONDS)
     except BadSignature as exc:
         raise HTTPException(status_code=401, detail="Not authenticated") from exc
+    require_live_session(session_id)
     return user_id
 
 
