@@ -179,10 +179,14 @@ class TestFullRunPipeline:
         assert "Commit to integration for Q2." in text
         assert "Consensus Points" in text
 
-    def test_no_memory_flag_skips_storage(self, isolated_run):
-        runner.invoke(app, [
-            "run", "Should we build or integrate?", "-o", "report.md", "--no-memory",
+    @pytest.mark.parametrize("flag", ["--no-memory", "--no-feedback"])
+    def test_no_memory_flag_skips_storage(self, isolated_run, flag):
+        result = runner.invoke(app, [
+            "run", "Should we build or integrate?", "-o", "report.md", flag,
         ])
+        assert result.exit_code == 0, result.output
         conv_dir = isolated_run / "memory" / "conversations"
         # The directory exists (MemorySystem creates it); no conversation is stored.
         assert not list(conv_dir.glob("*.json"))
+        # The event files hold the question too.
+        assert not list((isolated_run / "memory").glob("events/*"))
