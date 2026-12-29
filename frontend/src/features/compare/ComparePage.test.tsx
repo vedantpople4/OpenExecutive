@@ -103,6 +103,29 @@ describe('ComparePage', () => {
     ])
   })
 
+  it('says that an executive did not answer, and never shows a number for it', async () => {
+    getCompare.mockResolvedValue({
+      ...result,
+      agent_scores: [
+        { agent: 'ceo', old: null, new: 0.9, delta: null, old_no_answer: true, new_no_answer: false },
+        { agent: 'cfo', old: null, new: null, delta: null, old_no_answer: true, new_no_answer: true },
+      ],
+    })
+    renderAt('/compare/a/b')
+    const rows = (await screen.findAllByRole('row')).slice(1)
+    expect(rows.map((row) => within(row).getAllByRole('cell').map((cell) => cell.textContent))).toEqual([
+      ['CEO', 'No answer', '90%', 'None'],
+      ['CFO', 'No answer', 'No answer', 'None'],
+    ])
+  })
+
+  it('has an empty state when no executive reported', async () => {
+    getCompare.mockResolvedValue({ ...result, agent_scores: [] })
+    renderAt('/compare/a/b')
+    expect(await screen.findByText('No alignment scores to compare.')).toBeInTheDocument()
+    expect(screen.queryByRole('table')).not.toBeInTheDocument()
+  })
+
   it('omits the different-prompts note for a re-run', async () => {
     getCompare.mockResolvedValue({ ...result, same_prompt: true })
     renderAt('/compare/a/b')

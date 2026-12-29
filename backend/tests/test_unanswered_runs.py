@@ -4,6 +4,10 @@ These tests run the real engine and replace only the model."""
 import json
 
 from openexec.ai.ollama_provider import OllamaProvider
+from psycopg.types.json import Json
+
+from app.db import connection
+from tests.conftest import TEST_USER_ID
 
 
 def _run(client, agents):
@@ -70,3 +74,53 @@ def test_a_stopped_run_stays_stopped_when_the_model_does_not_answer(client, monk
     assert detail["status"] == "stopped"
     assert not detail.get("error_message")
     assert "error_occurred" not in [e["type"] for e in events]
+
+
+def test_a_placeholder_score_is_not_shown_as_a_score(client, monkeypatch, fresh_agents):
+    """The model fails for the CEO in the first run. The CFO gives 0.9."""
+    calls = []
+
+    def answer(self, prompt, **kwargs):
+        calls.append(prompt)
+        if len(calls) == 1:
+            raise RuntimeError("provider text")
+        return json.dumps({"title": "Go", "alignment_score": 0.9})
+
+    monkeypatch.setattr(OllamaProvider, "complete", answer)
+
+    mixed, _ = _run(client, ["ceo", "cfo"])
+    assert mixed["agent_reports"]["ceo"]["is_fallback"] is True
+    [item] = client.get("/decisions").json()["items"]
+    assert item["agentAlignment"] == {"cfo": 0.9}
+    assert client.get("/dashboard").json()["agent_alignment"] == {"cfo": {"mean": 0.9, "samples": 1}}
+
+    complete, _ = _run(client, ["ceo", "cfo"])
+    pair = {"old": mixed["runId"], "new": complete["runId"]}
+    assert client.get("/compare", params=pair).json()["agent_scores"] == [
+        {"agent": "ceo", "old": None, "new": 0.9, "delta": None, "old_no_answer": True, "new_no_answer": False},
+        {"agent": "cfo", "old": 0.9, "new": 0.9, "delta": 0.0, "old_no_answer": False, "new_no_answer": False},
+    ]
+
+
+def test_decisions_that_are_already_saved(client):
+    """The placeholder score of an old row is in two places. A very old row has no is_fallback key."""
+    rows = {
+        "run-1": {
+            "agent_reports": {
+                "ceo": {"alignment_score": 0.75, "is_fallback": True},
+                "cfo": {"alignment_score": 0.9, "is_fallback": False},
+            },
+            "agent_alignment": {"ceo": 0.75, "cfo": 0.9},
+        },
+        "run-2": {"agent_reports": {"cfo": {"alignment_score": 0.5}, "cto": {}}, "agent_alignment": {"cfo": 0.5}},
+    }
+    with connection() as conn:
+        for run_id, data in rows.items():
+            conn.execute(
+                "INSERT INTO decisions (id, user_id, status, prompt, data) VALUES (%s, %s, 'completed', 'P', %s)",
+                (run_id, TEST_USER_ID, Json(data)),
+            )
+
+    items = client.get("/decisions").json()["items"]
+    assert {i["runId"]: i["agentAlignment"] for i in items} == {"run-1": {"cfo": 0.9}, "run-2": {"cfo": 0.5}}
+    assert client.get("/dashboard").json()["agent_alignment"] == {"cfo": {"mean": 0.7, "samples": 2}}

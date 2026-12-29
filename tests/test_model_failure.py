@@ -77,6 +77,14 @@ def test_a_failed_team_step_keeps_the_first_reports(run):
     assert shown == {name: f"Answer {n}" for n, name in enumerate(BOARD, 1)}
 
 
+def test_a_specialist_event_tells_if_the_model_answered(run):
+    first = len(BOARD) + 1  # The model answers the board, then only the first specialist.
+    _, events, _, _ = run(lambda n: n <= first)
+
+    flags = [e.report_data["is_fallback"] for e in events if e.event_type == EventType.SPECIALIST_REPORT_GENERATED]
+    assert flags[0] is False and len(flags) > 1 and all(flags[1:])
+
+
 def test_a_cancelled_run_is_not_a_model_failure(run):
     cancel = threading.Event()
 
