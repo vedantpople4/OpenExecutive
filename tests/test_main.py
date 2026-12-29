@@ -60,9 +60,11 @@ class TestWriteReportSections:
         assert "$2m" in text
 
     def test_alignment_score_interpretations(self, tmp_path):
-        text = _render(sample_results(), tmp_path)
+        results = sample_results()
+        results["agent_reports"]["cfo"]["alignment_score"] = 0.3
+        text = _render(results, tmp_path)
         assert "0.80" in text and "High confidence" in text
-        assert "0.00" in text and "Low confidence" in text
+        assert "0.30" in text and "Low confidence" in text
 
     def test_action_items_section(self, tmp_path):
         text = _render(sample_results(), tmp_path)

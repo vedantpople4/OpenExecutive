@@ -3,6 +3,8 @@
 
 from typing import Dict, Any
 
+from openexec.utils import real_score, score_text
+
 
 def generate_executive_summary(results: Dict[str, Any]) -> str:
     """Generate a 1-page executive summary from simulation results."""
@@ -44,9 +46,10 @@ def generate_executive_summary(results: Dict[str, Any]) -> str:
     lines.append("")
     agent_reports = results.get('agent_reports', {})
     for agent_name, report in agent_reports.items():
-        confidence = report.get('alignment_score', 0)
+        score = real_score(report)
+        confidence = score_text(report) if score is None else f"{score:.0%}"
         suffix = " ⚠️ FALLBACK STUB — not a real analysis" if report.get('is_fallback') else ""
-        lines.append(f"- **{agent_name.upper()}:** {confidence:.0%}{suffix}")
+        lines.append(f"- **{agent_name.upper()}:** {confidence}{suffix}")
     lines.append("")
 
     # Data Sources
